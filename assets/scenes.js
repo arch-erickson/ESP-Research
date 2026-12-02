@@ -382,7 +382,7 @@ window.SCENES.method = function(el, api){
     <g mask="url(#m-noicons)"><use href="#m-src"/></g>
     ${icons}
     <text class="mh" x="60" y="-46">RESEARCH THROUGH DESIGN</text><text class="ms" x="60" y="-10">architecture · Erickson Cabrera</text>
-    <text class="mh" x="1054" y="744" text-anchor="end">RESEARCH THROUGH ENGINEERING</text><text class="ms" x="1054" y="708" text-anchor="end">structure · Cindi Sosa</text>
+    <text class="mh" x="1054" y="744" text-anchor="end">RESEARCH THROUGH ENGINEERING</text><text class="ms" x="1054" y="708" text-anchor="end">structure + architecture · Cindi Sosa</text>
   </svg></div>`;
   const g = [...el.querySelectorAll('.mi')]; let sel = -1;
   const pick = k => { sel = k; g.forEach((e, j) => e.classList.toggle('sel', j === k)); api.say(ITEMS[k][0], ITEMS[k][4]); };

@@ -20,7 +20,7 @@
     scene = null; i = k; t = 0; held = false; said = false; lineIdx = -1; playing = true;
     const s = S[i];
     stage.innerHTML = '';
-    if (SC[s.id]) { const el = document.createElement('div'); el.className = 'scene'; stage.appendChild(el); scene = SC[s.id](el, { step: s, hold(){ held = true; }, say(name, text){ held = true; said = true; const l = $('line'); l.innerHTML = ''; const b = document.createElement('b'); b.textContent = name + '. '; l.appendChild(b); l.appendChild(document.createTextNode(text)); } }) || {}; }
+    if (SC[s.id]) { const el = document.createElement('div'); el.className = 'scene'; stage.appendChild(el); scene = SC[s.id](el, { step: s, hold(){ held = true; }, setSlider(v){ if (held || !s.slider) return; $('slider').value = Math.round(v * 100); sliderOut(true); }, say(name, text){ held = true; said = true; const l = $('line'); l.innerHTML = ''; const b = document.createElement('b'); b.textContent = name + '. '; l.appendChild(b); l.appendChild(document.createTextNode(text)); } }) || {}; }
     else {
       const note = document.createElement('div'); note.className = 'note';
       note.innerHTML = '<small>Animation ' + pad(i + 1) + ' · planned</small><p></p>'; note.lastChild.textContent = s.visual; stage.appendChild(note);
@@ -43,13 +43,13 @@
     fillLearn(); sync(); frame(0); start();
   }
 
-  function sliderOut(){
+  function sliderOut(quiet){
     const s = S[i], v = +$('slider').value / 100; let o = '';
-    if (s.slider === 'Month') { const m = Math.min(11, Math.floor(v * 12)); o = MONTHS[m] + ' · ' + TILT[m] + '°'; }
+    if (s.slider === 'Month') { const m = Math.round(v * 11); o = MONTHS[m] + ' · ' + TILT[m] + '°'; }
     else if (s.slider === 'Tilt') o = Math.round(20 + 44 * v) + '°';
     else o = Math.round(v * 100) + '%';
     $('sliderout').textContent = o;
-    if (scene && scene.slider) scene.slider(v);
+    if (quiet !== true && scene && scene.slider) scene.slider(v);
   }
   $('slider').addEventListener('input', () => { held = true; sliderOut(); });
   ['pointerdown','pointerup','touchstart','wheel'].forEach(ev => $('sliderwrap').addEventListener(ev, e => e.stopPropagation(), { passive: true }));
