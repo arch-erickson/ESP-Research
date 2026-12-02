@@ -24,10 +24,13 @@
       /* prerendered animation: lighter than live 3D on phones; the clock of the player drives it */
       const v = document.createElement('video'); v.className = 'still on vid'; v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.setAttribute('muted', ''); v.preload = 'auto';
       v.poster = 'assets/stills/' + pad(i + 1) + '-' + s.id + '.webp'; v.src = 'assets/video/' + pad(i + 1) + '-' + s.id + '.mp4'; stage.appendChild(v);
-      scene = { update(tt){ const want = playing && !panel && tt < (v.duration || 1e9) - 0.05;
+      /* the clip is the live stage (1300 x 2340 units, 1080 design units centred): place it exactly like the live scene, top aligned, scaled so the drawing clears the caption */
+      const place = () => { const w = stage.clientWidth || 1, h = stage.clientHeight || 1, f = window.S3D_FIT ? window.S3D_FIT.place(w, h, false).s : Math.min(w / 1080, (h - 240) / 1400); v.style.cssText = 'left:' + ((w - 1300 * f) / 2).toFixed(1) + 'px;top:0;right:auto;bottom:auto;width:' + (1300 * f).toFixed(1) + 'px;height:' + (2340 * f).toFixed(1) + 'px;max-width:none;object-fit:fill'; }; place(); window.addEventListener('resize', place);
+      let last = 0; v.addEventListener('loadedmetadata', () => { if (v.paused && last > 0.35 && v.seekable.length && v.seekable.end(v.seekable.length - 1) > 0.5) v.currentTime = Math.min(last, (v.duration || last) - 0.02); });
+      scene = { update(tt){ last = tt; const want = playing && !panel && tt < (v.duration || 1e9) - 0.05;
           if (want && v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => {}); } else if (!want && !v.paused) v.pause();
-          if (v.readyState > 0 && Math.abs(v.currentTime - tt) > 0.35) v.currentTime = Math.min(tt, (v.duration || tt) - 0.02); },
-        destroy(){ v.pause(); v.removeAttribute('src'); v.load(); } };
+          if (v.readyState > 0 && Math.abs(v.currentTime - tt) > 0.35 && v.seekable.length && v.seekable.end(v.seekable.length - 1) >= Math.min(tt, (v.duration || tt) - 0.02) - 0.05) v.currentTime = Math.min(tt, (v.duration || tt) - 0.02); },
+        destroy(){ window.removeEventListener('resize', place); v.pause(); v.removeAttribute('src'); v.load(); } };
       const nx = S[i + 1]; if (nx && window.VIDEOS[nx.id]) { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'video'; l.href = 'assets/video/' + pad(i + 2) + '-' + nx.id + '.mp4'; document.head.appendChild(l); }
     }
     else if (SC[s.id]) { const el = document.createElement('div'); el.className = 'scene'; stage.appendChild(el); scene = SC[s.id](el, { step: s, hold(){ held = true; }, setSlider(v){ if (held || !s.slider) return; $('slider').value = Math.round(v * 100); sliderOut(true); }, say(name, text){ held = true; said = true; const l = $('line'); l.innerHTML = ''; const b = document.createElement('b'); b.textContent = name + '. '; l.appendChild(b); l.appendChild(document.createTextNode(text)); } }) || {}; }

@@ -12,7 +12,7 @@
   function boot() {
     if (ready) return ready;
     if (!webgl()) { failed = true; return (ready = Promise.reject(new Error('no webgl'))); }
-    holder = document.createElement('div'); holder.style.cssText = 'position:fixed;left:0;top:0;width:1080px;height:2700px;visibility:hidden;pointer-events:none;z-index:-1;overflow:hidden';
+    holder = document.createElement('div'); holder.style.cssText = 'position:fixed;left:0;top:0;width:1800px;height:2700px;visibility:hidden;pointer-events:none;z-index:-1;overflow:hidden';
     stageEl = document.createElement('div'); stageEl.style.cssText = 'position:absolute;left:0;top:0;width:1080px;height:1920px;transform-origin:0 0;background:#fff;overflow:hidden;pointer-events:none';
     stageEl.innerHTML = '<div id="viewer" style="position:absolute;left:0;top:0;width:1080px;height:1920px"></div><div id="labels" style="display:none"></div><svg id="ov" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" style="position:absolute;left:0;top:0;width:1080px;height:1920px;font-family:Fraunces,serif"></svg>';
     holder.appendChild(stageEl); document.body.appendChild(holder);
@@ -27,17 +27,22 @@
     return ready;
   }
   // full screen: the stage is 1080 wide and as tall as the reel needs (1500..2700), scaled by width, so the canvas covers the reel edge to edge with no letterbox
-  function fit(el) { const w = el.clientWidth || 1, h = el.clientHeight || 1; let H = 1080 * h / w, s = w / 1080; if (H < 1500) { H = 1500; s = h / 1500; } if (H > 2700) H = 2700; K.setH(H); stageEl.style.height = Math.round(H) + 'px'; el.style.overflow = 'hidden';
-    stageEl.style.transform = 'translate(' + ((w - 1080 * s) / 2).toFixed(2) + 'px,0px) scale(' + s.toFixed(5) + ')'; lastKey = ''; }
+  /* The design is 1080 units wide with everything that matters above y = 1400 (FIT.bottom). The caption (about FIT.cap css px, plus FIT.slider when the step has a slider)
+     covers the bottom of the reel, so on short screens the whole design is scaled down until y = 1400 clears the caption; the canvas then grows sideways (pad) so the drawing still runs edge to edge. */
+  const FIT = window.S3D_FIT = { bottom: 1400, cap: 240, slider: 48, place(w, h, slider) { const s = Math.max(0.05, Math.min(w / 1080, (h - FIT.cap - (slider ? FIT.slider : 0)) / FIT.bottom)); return { s, pad: Math.min(360, Math.max(0, Math.ceil((w / s - 1080) / 2))), H: Math.min(2700, Math.ceil(h / s)) }; } };
+  function fit(el, slider) { const w = el.clientWidth || 1, h = el.clientHeight || 1; const f = window.S3D_QUALITY ? { s: w / (1080 + 2 * (window.S3D_QUALITY.pad || 0)), pad: window.S3D_QUALITY.pad || 0, H: Math.round(h * (1080 + 2 * (window.S3D_QUALITY.pad || 0)) / w) } : FIT.place(w, h, slider);
+    K.setH(f.H, f.pad, window.S3D_QUALITY ? 0 : Math.max(0.5, Math.min(2.5, window.STILL_DPR * f.s * 1080 / w))); const W = 1080 + 2 * f.pad; stageEl.style.width = W + 'px'; stageEl.style.height = f.H + 'px'; el.style.overflow = 'hidden';
+    stageEl.style.transform = 'translate(' + ((w - W * f.s) / 2).toFixed(2) + 'px,0px) scale(' + f.s.toFixed(5) + ')'; lastKey = ''; }
   function make(id) {
     return function (el, api) {
       const st = { t: 0, v: null, dead: false, on: false, first: true };
       const pad = (n) => String(n).padStart(2, '0'), idx = (window.STEPS || []).findIndex((s) => s.id === id);
-      const im = new Image(); im.alt = ''; im.draggable = false; im.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 0%'; im.src = base + 'stills/' + IDS[id] + '.webp'; el.appendChild(im);   // fallback / while loading
+      const im = new Image(); im.alt = ''; im.draggable = false; im.src = base + 'stills/' + IDS[id] + '.webp'; el.appendChild(im);   // fallback / while loading: the still is 1300 x 2340 stage units (pad 110), placed exactly like the live stage
+      const sl = !!(api && api.step && api.step.slider); const placeIm = () => { const w = el.clientWidth || 1, h = el.clientHeight || 1, f = FIT.place(w, h, sl); im.style.cssText = 'position:absolute;max-width:none;left:' + ((w - 1300 * f.s) / 2).toFixed(1) + 'px;top:0;width:' + (1300 * f.s).toFixed(1) + 'px;height:' + (2340 * f.s).toFixed(1) + 'px' + (st.on ? ';display:none' : ''); }; placeIm(); el.style.overflow = 'hidden';
       const draw = () => { if (!st.on || st.dead || failed) return; const key = id + '|' + st.t.toFixed(4) + '|' + st.v; if (key === lastKey) return; lastKey = key;
         try { K.reset(); K.t = st.t; K.v = st.v; K.autoV = null; SCENES[IDS[id]]({}); if (st.v === null && K.autoV !== null && api && api.setSlider) api.setSlider(K.autoV); } catch (e) { console.warn('scenes3d ' + id, e); failed = true; if (stageEl.parentNode === el) holder.appendChild(stageEl); im.style.display = ''; } };
-      const onres = () => { if (st.on && !st.dead) { fit(el); draw(); } };
-      boot().then(() => { if (st.dead || failed) return; el.appendChild(stageEl); fit(el); st.on = true; lastKey = ''; draw(); im.style.display = 'none'; window.addEventListener('resize', onres); }).catch(() => {});
+      const onres = () => { placeIm(); if (st.on && !st.dead) { fit(el, sl); draw(); } };
+      window.addEventListener('resize', onres); boot().then(() => { if (st.dead || failed) return; el.appendChild(stageEl); fit(el, sl); st.on = true; lastKey = ''; draw(); im.style.display = 'none'; }).catch(() => {});
       return {
         update(t) { st.t = t; draw(); },
         slider(v) { if (st.first) { st.first = false; return; } st.v = v; if (api && api.hold) api.hold(); draw(); },   // the player calls slider() once when the step opens: that is not the viewer
@@ -69,10 +74,10 @@
   const VERT = `
     #include <common>
     #include <clipping_planes_pars_vertex>
-    varying vec3 vN; varying vec3 vVP; varying vec3 vWP;
+    varying vec3 vN; varying vec3 vVP; varying vec3 vWP; varying vec3 vOP;
     void main(){
       vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-      vN = normalMatrix * normal; vVP = mvPosition.xyz; vWP = (modelMatrix * vec4(position, 1.0)).xyz;
+      vN = normalMatrix * normal; vOP = position; vVP = mvPosition.xyz; vWP = (modelMatrix * vec4(position, 1.0)).xyz;
       gl_Position = projectionMatrix * mvPosition;
       #include <clipping_planes_vertex>
     }`;
@@ -83,31 +88,32 @@
     uniform int uMode; uniform float uOrtho; uniform vec3 uFill; uniform vec3 uId; uniform float uCls; uniform float uTone;
     uniform vec4 uBand; uniform float uBandW; uniform vec3 uBandCol; uniform float uBandOn;
     uniform float uHatch; uniform vec4 uHBox; uniform vec3 uHInk; uniform float uHPx;
-    uniform float uReal; uniform float uSurf; uniform vec3 uL; uniform mat4 uLightM; uniform sampler2D tShadow; uniform float uShOn; uniform float uRealK;
+    uniform float uReal; uniform float uSurf; uniform vec3 uL; uniform mat4 uLightM; uniform sampler2D tShadow; uniform float uShOn; uniform float uRealK; uniform float uShK; uniform float uCell;
     float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453), b = fract(sin(dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7))) * 43758.5453), c = fract(sin(dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7))) * 43758.5453), d = fract(sin(dot(i + vec2(1.0, 1.0), vec2(127.1, 311.7))) * 43758.5453); return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }
-    varying vec3 vN; varying vec3 vVP; varying vec3 vWP;
+    varying vec3 vN; varying vec3 vVP; varying vec3 vWP; varying vec3 vOP;
     float hsh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     // antialiased line: d = distance to the line in mm, fw = mm per pixel, wpx = line width in px
     float ln(float d, float fw, float wpx){ float w = 0.5 * wpx * fw; return 1.0 - smoothstep(w - 0.5 * fw, w + 0.5 * fw, d); }
     float rep(float c, float sp){ return abs(mod(c, sp) - 0.5 * sp); }
     /* Section hatches, anchored to the model (u = horizontal in the cut plane, v = up, mm). They follow the poster's section drawing:
-       1 brick: 45 degree lines, direction alternating course by course, mortar joints left white · 2 stone: stipple of mixed dots
+       1 brick: 45 degree lines in one direction (as on the poster), mortar joints left white · 2 stone: stipple of mixed dots
        3 wood: wavy grain · 4 gypsum / plaster: fine sparse stipple · 5 sheathing / backup: cross hatch · 6 batt insulation: loops
        7 blocking: a cross corner to corner (uHBox) · 8 solid poche (light) */
     float hatch(vec2 q, float fw){
       float w = uHPx;
       if (uHatch < 1.5) { float course = 75.0; float k = floor(q.y / course); float in_ = mod(q.y, course); if (in_ < 10.0) return max(ln(in_, fw, w), ln(10.0 - in_, fw, w)) * 0.8;
-        float sg = mod(k, 2.0) < 0.5 ? 1.0 : -1.0; return ln(rep((q.x + sg * q.y) * 0.7071, 8.5), fw, w) * 0.8; }
+        return ln(rep((q.x + q.y) * 0.7071, 8.5), fw, w) * 0.8; }
       if (uHatch < 2.5) { float a = 0.0; for (int i = 0; i < 2; i++) { float cs = i == 0 ? 6.0 : 15.0; vec2 g = floor(q / cs); vec2 c = (g + 0.2 + 0.6 * vec2(hsh(g + float(i) * 7.0), hsh(g.yx + 3.1 + float(i)))) * cs; float r = i == 0 ? 0.55 : 1.25;
           if (hsh(g + 11.0 * float(i + 1)) > (i == 0 ? 0.45 : 0.6)) a = max(a, 1.0 - smoothstep(r - 0.5 * fw, r + 0.5 * fw, length(q - c))); } return a * 0.62; }
       if (uHatch < 3.5) { float y = q.y + 2.0 * sin(q.x / 26.0 + 0.7 * sin(q.x / 61.0)) + 1.1 * sin(q.x / 9.0 + q.y / 17.0); return ln(rep(y, 4.6), fw, w * 0.9) * 0.62; }
       if (uHatch < 4.5) { vec2 g = floor(q / 4.2); vec2 c = (g + 0.2 + 0.6 * vec2(hsh(g), hsh(g.yx + 5.0))) * 4.2; return hsh(g + 2.0) > 0.72 ? (1.0 - smoothstep(0.5 - 0.5 * fw, 0.5 + 0.5 * fw, length(q - c))) * 0.8 : 0.0; }
       if (uHatch < 5.5) return max(ln(rep((q.x + q.y) * 0.7071, 5.2), fw, w * 0.8), ln(rep((q.x - q.y) * 0.7071, 5.2), fw, w * 0.8)) * 0.6;
-      if (uHatch < 6.5) { float W = uHBox.z - uHBox.x, A = 0.488 * W, P = W * 0.5; /* poster batt curve: period = half the cavity width, lobes reach the faces, overlap 0.31 P */ float um = q.x - 0.5 * (uHBox.x + uHBox.z); float d = 1e5;
+      if (uHatch < 6.5) { float xa = uHBox.x + 3.5, xb = uHBox.z - 11.0; float W = xb - xa, A = 0.488 * W, P = W * 0.5; /* poster batt curve: period = half the batt width, lobes reach the faces, overlap 0.31 P; dashed membrane lines on both faces and a solid line on the sheathing side */ float um = q.x - 0.5 * (xa + xb); float d = 1e5;
         float base = floor(q.y / P) * P; vec2 prev = vec2(0.0);
         for (int j = 0; j < 3; j++) for (int i = 0; i <= 32; i++) { float th = 6.28318 * float(i) / 32.0; vec2 pt = vec2(A * sin(th), base + (float(j) - 1.0) * P + P * (th / 6.28318) - 0.31 * P * sin(2.0 * th));
             if (i > 0) { vec2 ab = pt - prev, ap = vec2(um, q.y) - prev; float t = clamp(dot(ap, ab) / dot(ab, ab), 0.0, 1.0); d = min(d, length(ap - ab * t)); } prev = pt; }
-        return ln(d, fw, w * 0.75) * 0.6; }
+        float dash = step(mod(q.y, 10.0), 6.6); float mem = max(ln(abs(q.x - xa), fw, w * 0.75), ln(abs(q.x - (uHBox.z - 2.5)), fw, w * 0.75)) * dash;
+        return max(max(ln(d, fw, w * 0.75) * 0.6, mem * 0.7), ln(abs(q.x - xb), fw, w * 0.9) * 0.8); }
       if (uHatch < 7.5) { vec2 t = (q - uHBox.xy) / (uHBox.zw - uHBox.xy); vec2 sz = uHBox.zw - uHBox.xy; float L = length(sz); float d1 = abs(t.x - t.y) * sz.x * sz.y / L, d2 = abs(t.x + t.y - 1.0) * sz.x * sz.y / L; return max(ln(d1, fw, w * 0.8), ln(d2, fw, w * 0.8)) * 0.6; }
       return 0.0;
     }
@@ -125,9 +131,10 @@
             if (s.x > 0.0 && s.x < 1.0 && s.y > 0.0 && s.y < 1.0 && s.z < 1.0) { float bias = 0.0016 + 0.004 * (1.0 - nl), acc = 0.0;
               for (int i = 0; i < 4; i++) { vec2 o = vec2(i == 0 || i == 3 ? -0.8 : 0.8, i < 2 ? -0.8 : 0.8) / 1024.0; acc += step(s.z - bias, unpackRGBAToDepth(texture2D(tShadow, s.xy + o))); } sh = acc * 0.25; } }
           float lit = smoothstep(0.0, 0.35, nl) * sh;
-          c = uFill * mix(vec3(1.0 - uRealK), vec3(1.0), lit);   /* neutral grey shade */
+          c = uFill * mix(vec3(1.0 - uRealK * uShK), vec3(1.0), lit);   /* neutral grey shade */
           vec2 fp = vec2(vWP.x + vWP.z, vWP.y); float fpx = max(length(vec2(dFdx(fp.x), dFdy(fp.x))), length(vec2(dFdx(fp.y), dFdy(fp.y)))); float fine = 1.0 - smoothstep(1.0, 3.5, fpx);
           if (uSurf > 0.5 && uSurf < 1.5) {          // PV glass: sky reflection with fresnel, sun glint, a soft diagonal sheen
+            if (uCell > 0.0) { /* cell grid for PV faces that have no modelled cells: object space, so it moves with the panel */ vec3 no = normalize(cross(dFdx(vOP), dFdy(vOP))); vec3 ax = abs(no.x) < 0.7 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0); vec3 ta = normalize(cross(no, ax)), tb = cross(no, ta); vec2 uv = vec2(dot(vOP, ta), dot(vOP, tb)) / uCell; vec2 gd = abs(fract(uv) - 0.5); float gw = max(fwidth(uv.x), fwidth(uv.y)); float gl = 1.0 - smoothstep(0.035, 0.035 + gw, 0.5 - max(gd.x, gd.y)); c = mix(c, vec3(0.8, 0.86, 0.92), gl * 0.75); }
             float F = pow(1.0 - max(dot(n, v), 0.0), 3.0); vec3 r = reflect(-v, n); vec3 env = mix(vec3(0.95, 0.97, 1.0), vec3(0.58, 0.72, 0.9), clamp(r.y * 0.5 + 0.5, 0.0, 1.0));
             float g = 0.5 + 0.5 * sin(dot(vWP, vec3(0.0052, 0.0031, 0.0040)) + 1.3); float sp = pow(max(dot(reflect(-L, n), v), 0.0), 48.0);
             c = mix(c, env, 0.08 + 0.5 * F) + 0.09 * g * g * g + 0.35 * sp * sh;
@@ -137,8 +144,8 @@
             c *= 0.975 + 0.035 * vnoise(fp / 340.0 + 7.0) + 0.02 * fine * (vnoise(fp / 3.0) - 0.5);
           } else if (uSurf < 4.5 && uSurf > 3.5) {   // steel and aluminium: a broad brushed gradient toward the half vector, slightly cool
             float nh = max(dot(n, normalize(L + v)), 0.0); c *= vec3(0.975, 0.985, 1.0) * (0.9 + 0.1 * smoothstep(0.25, 0.97, nh)); c += 0.05 * pow(nh, 40.0);
-          } else if (uSurf > 4.5) {                  // moulded plastic tray: soft, slightly warm
-            float nh = max(dot(n, normalize(L + v)), 0.0); c *= vec3(1.0, 0.995, 0.985) * (0.955 + 0.045 * smoothstep(0.2, 0.95, nh));
+          } else if (uSurf > 4.5) {                  // moulded plastic tray: soft, neutral
+            float nh = max(dot(n, normalize(L + v)), 0.0); c *= (0.955 + 0.045 * smoothstep(0.2, 0.95, nh));
           }
         }
         if (uBandOn > 0.5) {
@@ -259,7 +266,7 @@
       let m = LSM.get(mesh);
       if (!m) {
         m = new T.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, side: T.DoubleSide, clipping: true, blending: T.NoBlending,
-          uniforms: { uReal: shared.uReal, uL: shared.uL, uLightM: shared.uLightM, tShadow: shared.tShadow, uShOn: shared.uShOn, uRealK: shared.uRealK, uSurf: { value: 0 }, uMode: shared.uMode, uOrtho: shared.uOrtho, uFill: { value: new T.Color() }, uId: { value: new T.Vector3() }, uCls: { value: 1 }, uTone: { value: 0.06 },
+          uniforms: { uReal: shared.uReal, uL: shared.uL, uLightM: shared.uLightM, tShadow: shared.tShadow, uShOn: shared.uShOn, uRealK: shared.uRealK, uShK: { value: 1 }, uCell: { value: 0 }, uSurf: { value: 0 }, uMode: shared.uMode, uOrtho: shared.uOrtho, uFill: { value: new T.Color() }, uId: { value: new T.Vector3() }, uCls: { value: 1 }, uTone: { value: 0.06 },
             uBand: shared.uBand, uBandW: shared.uBandW, uBandCol: shared.uBandCol, uBandOn: { value: 0 }, uHatch: { value: 0 }, uHBox: { value: new T.Vector4() }, uHInk: { value: new T.Color(0x181a1e) }, uHPx: { value: 2.2 } }, extensions: { derivatives: true } }); LSM.set(mesh, m);
       }
       const src = M0.get(mesh);
@@ -269,7 +276,7 @@
       m.uniforms.uId.value.set(((idn * 53) % 251 + 2) / 255, ((idn * 97) % 241 + 3) / 255, ((idn >> 3) * 29 % 239 + 5) / 255);
       m.uniforms.uCls.value = 1 + (c.lc || 0); m.uniforms.uHatch.value = c.hatch || 0; if (c.hbox) m.uniforms.uHBox.value.set(...c.hbox); m.uniforms.uHPx.value = (c.hpx || 1.1) * S;
       m.uniforms.uTone.value = c.tone === undefined ? ((c.lc || 0) === 1 ? 0.0 : 0.07) : c.tone;
-      m.uniforms.uBandOn.value = c.band ? 1 : 0; m.uniforms.uSurf.value = c.surf || 0;
+      m.uniforms.uBandOn.value = c.band ? 1 : 0; m.uniforms.uSurf.value = c.surf || 0; m.uniforms.uShK.value = c.shadeK === undefined ? 1 : c.shadeK; m.uniforms.uCell.value = c.cell || 0;
       const nc = c.clip ? c.clip.length : 0; if (m.__nclip !== nc) { m.needsUpdate = true; m.__nclip = nc; }
       m.clippingPlanes = c.clip || null; m.uniformsNeedUpdate = true;
       return m;
@@ -278,16 +285,18 @@
     function layer(scene, camera, o) {
       o = o || {}; targets(); scene.updateMatrixWorld(true);
       const hidden = [], swapped = []; const ids = new Map(); let n = 0;
-      scene.traverse((ob) => {
-        if (ob.isLine || ob.isLineSegments || ob.isPoints || ob.isSprite) { if (ob.visible) { hidden.push(ob); ob.visible = false; } return; }
-        if (!ob.isMesh || !ob.visible) return;
-        let q = ob.parent, vis = true; while (q) { if (!q.visible) { vis = false; break; } q = q.parent; } if (!vis) return;
+      const walk = (ob) => { if (!ob.visible) return; visit(ob); const ch = ob.children; for (let i = 0; i < ch.length; i++) walk(ch[i]); };   /* invisible subtrees are skipped whole */
+      const visit = (ob) => {
+        if (ob.isLine || ob.isLineSegments || ob.isPoints || ob.isSprite) { hidden.push(ob); ob.visible = false; return; }
+        if (!ob.isMesh) return;
         const c = o.classify ? o.classify(ob) : {};
         if (!c) { hidden.push(ob); ob.visible = false; return; }
         const key = c.key || ob.uuid; if (!ids.has(key)) ids.set(key, ++n);
         if (ob.material !== LSM.get(ob)) M0.set(ob, ob.material);
         swapped.push(ob); ob.material = matFor(ob, c, ids.get(key));
-      });
+      };
+      walk(scene);
+      if (!swapped.length) { hidden.forEach((h) => { h.visible = true; }); return; }   /* nothing to draw in this layer: skip its five passes */
       shared.uOrtho.value = camera.isOrthographicCamera ? 1 : 0;
       if (o.band) { shared.uBand.value.copy(o.band.plane); shared.uBandW.value = o.band.width; shared.uBandCol.value.set(o.band.color === undefined ? 0xf6f0d4 : o.band.color); }
       const bgOld = scene.background; scene.background = null; const oc = renderer.getClearColor(new T.Color()), oa = renderer.getClearAlpha();
@@ -1069,7 +1078,7 @@ if (typeof module !== 'undefined') module.exports = SCN;
 (function () {
   const T = THREE, S = window.SILL, C = S.cc();
   const { scene, renderer, root, kit, rotor, bld, caps, panelGroup, MATS } = C;
-  const W_ = 1080; let H_ = 1920;   // the stage is always 1080 wide; its height follows the screen (K.setH) so the canvas fills the reel edge to edge
+  const W_ = 1080; let H_ = 1920, PAD = 0;   /* PAD: extra drawing width (stage units) on each side of the 1080 wide design, used when a short screen scales the design down */   // the stage is always 1080 wide; its height follows the screen (K.setH) so the canvas fills the reel edge to edge
   renderer.setPixelRatio(window.STILL_DPR || 2); renderer.setClearColor(0xffffff, 1); renderer.setSize(W_, H_, false);
   renderer.domElement.style.width = W_ + 'px'; renderer.domElement.style.height = H_ + 'px';
   const ls = LineStyle.create(renderer);
@@ -1086,7 +1095,7 @@ if (typeof module !== 'undefined') module.exports = SCN;
   // orthographic: tgt (model point) lands on screen pixel at [cx, cy]; dir = model direction from target toward the camera; s = px per mm
   function ortho(o) {
     const s = o.s, [cx, cy] = o.at || [540, 780];
-    const cam = new T.OrthographicCamera(-cx / s, (W_ - cx) / s, cy / s, -(H_ - cy) / s, o.near || 100, o.far || 120000);
+    const cam = new T.OrthographicCamera(-(cx + PAD) / s, (W_ + PAD - cx) / s, cy / s, -(H_ - cy) / s, o.near || 100, o.far || 120000);
     const t = o.world ? new T.Vector3(...o.tgt) : M(...o.tgt); cam.position.copy(t).add((o.world ? new T.Vector3(...o.dir).normalize() : Mdir(...o.dir)).multiplyScalar(o.dist || 40000)); cam.up.set(0, 1, 0); if (o.up) cam.up.copy(Mdir(...o.up)); cam.lookAt(t); cam.updateMatrixWorld(true); cam.updateProjectionMatrix();
     cam.userData.spec = o; return cam;
   }
@@ -1099,7 +1108,7 @@ if (typeof module !== 'undefined') module.exports = SCN;
     const [cx, cy] = o.at || [540, 780]; const v = t.clone().project(cam); const px = (v.x + 1) / 2 * W_, py = (1 - v.y) / 2 * H_;
     cam.setViewOffset(W_, H_, px - cx, py - cy, W_, H_); cam.updateProjectionMatrix(); cam.userData.spec = o; return cam;
   }
-  const proj = (cam, v) => { const q = (v.isVector3 ? v.clone() : M(...v)).project(cam); return [(q.x + 1) / 2 * W_, (1 - q.y) / 2 * H_]; };
+  const proj = (cam, v) => { const q = (v.isVector3 ? v.clone() : M(...v)).project(cam); return [(q.x + 1) / 2 * (W_ + 2 * PAD) - PAD, (1 - q.y) / 2 * H_]; };
   // point in panel coordinates (x, D down the panel from the hinge, N out of the face) -> three world, for the current tilt
   const R3 = (x, D, N) => new T.Vector3(x, D, N).applyMatrix4(rotor.matrixWorld);
 
@@ -1107,8 +1116,10 @@ if (typeof module !== 'undefined') module.exports = SCN;
   const mkOf = new Map(); const refreshKeys = () => { for (const k in MATS) mkOf.set(MATS[k], k.replace(/\{.*/, '')); };
   refreshKeys();
   const mk = (o) => o.userData.mk || mkOf.get(o.material) || '';
-  const isBld = (o) => { let q = o; while (q) { if (q === bld) return true; q = q.parent; } return false; };
-  const inRotor = (o) => { let q = o.parent; while (q) { if (q === rotor) return true; q = q.parent; } return false; };
+  /* structural tests, cached per mesh (asked for every mesh in every layer of every frame) */
+  const bldC = new WeakMap(), rotC = new WeakMap();
+  const isBld = (o) => { let r = bldC.get(o); if (r === undefined) { r = false; let q = o; while (q) { if (q === bld) { r = true; break; } q = q.parent; } bldC.set(o, r); } return r; };
+  const inRotor = (o) => { let r = rotC.get(o); if (r === undefined) { r = false; let q = o.parent; while (q) { if (q === rotor) { r = true; break; } q = q.parent; } rotC.set(o, r); } return r; };
 
   const COVERS = new Set(['hood', 'sleeve', 'backcover', 'cablesleeve']);     // exterior covers: always hidden
   const TRAY = new Set(['tray', 'skirt', 'lid', 'qipad', 'joystick', 'planter', 'battmod', 'face', 'actuator', 'pushbar2']);
@@ -1161,7 +1172,7 @@ if (typeof module !== 'undefined') module.exports = SCN;
         if (o.building === false) return null;
         if (k === 'g_glass') return o.glass ? { lc: 1, fill: PAL.glass, tone: 0, key: 'glass', clip } : null;
         const pk = k.replace(/^b_/, ''); if (o.bldHide && o.bldHide.has(pk)) return null;
-        return { lc: 1, surf: 0, fill: BFILL[pk] === undefined ? 0xffffff : BFILL[pk], tone: 0.04, clip, offset: pk === 'mortar' ? 5 : pk === 'plaster' ? 0 : undefined };
+        return { lc: 1, surf: 0, shadeK: 0.5, fill: BFILL[pk] === undefined ? 0xffffff : BFILL[pk], tone: 0.04, clip, offset: pk === 'mortar' ? 5 : pk === 'plaster' ? 0 : undefined };
       }
       if (COVERS.has(part)) return null;
       if (o.hide && (typeof o.hide === 'function' ? o.hide(part, m, k) : o.hide.has(part))) return null;
@@ -1246,7 +1257,7 @@ if (typeof module !== 'undefined') module.exports = SCN;
   function ring(c, R, r, fill, o) { o = o || {}; const m = gmesh(new T.TorusGeometry(R, r, 12, 96, o.arc || Math.PI * 2), fill, o); m.position.copy(toW(c)); const n = o.cam ? o.cam.getWorldDirection(new T.Vector3()).negate() : (o.n || new T.Vector3(1, 0, 0));
     m.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), n); if (o.rot) m.rotateZ(o.rot); return addExtra(m, scene); }
   // model-space point that projects to screen pixel [px, py] at the same depth as the world point `near` (orthographic cameras)
-  function unproj(cam, pxy, near) { const v = toW(near).project(cam); return new T.Vector3(pxy[0] / W_ * 2 - 1, 1 - pxy[1] / H_ * 2, v.z).unproject(cam); }
+  function unproj(cam, pxy, near) { const v = toW(near).project(cam); return new T.Vector3((pxy[0] + PAD) / (W_ + 2 * PAD) * 2 - 1, 1 - pxy[1] / H_ * 2, v.z).unproject(cam); }
   function leader(cam, anchor, pxy, o) { o = o || {}; if (o.u !== undefined && o.u <= 0.004) return null; const a = toW(anchor), b = unproj(cam, pxy, anchor); if (o.u !== undefined && o.u < 1) b.lerpVectors(a, b, o.u); const s = cam.userData.spec.s; rod(a, b, (o.w || 1.1) / s, o.fill || 0x8b9097, { tone: 0 }); ball(a, (o.dot || 5) / s, o.dotFill || PAL.ink, { tone: 0 }); return b; }
   function glyphLayer(cam, o) { const g = classifier({ glyphs: 'only' }); let ink = false; (window.__extras || []).forEach((e) => e.traverse((q) => { if (q.userData.glyph && q.userData.glyph.ink) ink = true; }));
     ls.layer(scene, cam, Object.assign({ classify: (m) => (m.userData.glyph && m.userData.glyph.ink ? null : g(m)), inkAlpha: 0, ctxAlpha: 0, shadow: 0 }, o || {}));
@@ -1268,7 +1279,7 @@ if (typeof module !== 'undefined') module.exports = SCN;
   function real(tgt, size, dir, k) { if (window.S3D_LITE) return { real: true, realK: k === undefined ? 0.17 : k, sun: { dir: Mdir(...(dir || [-0.55, 0.9, 1.15])) } }; return { real: true, realK: k === undefined ? 0.17 : k, sun: { dir: Mdir(...(dir || [-0.55, 0.9, 1.15])), tgt: M(...tgt), size } }; }
   // numbered tag with a 3D leader: call before glyphLayer; the ring + numeral are text labels in the overlay
   function tag3(cam, n, anchor, pxy, o) { o = o || {}; const op = o.op === undefined ? 1 : o.op; if (op <= 0.004) return; const r = o.r || 31; const a = proj(cam, toW(anchor)); const dx = a[0] - pxy[0], dy = a[1] - pxy[1], L = Math.hypot(dx, dy);
-    leader(cam, anchor, [a[0] - dx * op + dx / L * r * op, a[1] - dy * op + dy / L * r * op], { u: 1 }); if (op > 0.6) { const q = (op - 0.6) / 0.4; circle(pxy[0], pxy[1], r, { fill: '#fff', stroke: CSS.ink, w: 2.4, attr: { opacity: q } }); text(pxy[0], pxy[1] + 15, String(n), { size: o.size || 46, anchor: 'middle', halo: 0, op: q }); } }
+    leader(cam, anchor, [a[0] - dx * op + dx / L * r * op, a[1] - dy * op + dy / L * r * op], { u: 1, fill: 0xb9bdc2, dotFill: 0x72777d }); if (op > 0.6) { const q = (op - 0.6) / 0.4; circle(pxy[0], pxy[1], r, { fill: '#72777d', w: 0, attr: { opacity: q } }); text(pxy[0], pxy[1] + 14, String(n), { size: o.size || 42, anchor: 'middle', fill: '#fff', op: q }); } }   /* poster tag: grey disc, white numeral */
 
   // ---- time helpers for the live scenes: K.t = seconds into the step (set by the player driver; stills use 92 % of the step) ----
   const DUR = { '01-intro': 10, '02-problem': 12, '03-facades': 12, '05-window': 12, '07-sun': 16, '08-iterations': 15, '09-structure': 14, '10-wind': 15, '11-loadpath': 15, '12-kit': 14, '13-joints': 16, '14-tray': 13, '15-battery': 13, '16-joystick': 15 };
@@ -1279,7 +1290,7 @@ if (typeof module !== 'undefined') module.exports = SCN;
   // first fraction u of a polyline (model points), by length
   function part(pts, u) { const P = pts.map((p) => (p.isVector3 ? p.clone() : M(p[0], p[1], p[2]))); const L = [0]; for (let i = 1; i < P.length; i++) L.push(L[i - 1] + P[i].distanceTo(P[i - 1])); const d = L[L.length - 1] * Math.max(0, Math.min(1, u)); const out = [P[0]];
     for (let i = 1; i < P.length; i++) { if (L[i] <= d) out.push(P[i]); else { out.push(P[i - 1].clone().lerp(P[i], (d - L[i - 1]) / (L[i] - L[i - 1]))); break; } } return { pts: out, len: L, d }; }
-  function setH(h) { h = Math.round(h); if (h === H_) return; H_ = h; renderer.setSize(W_, H_, false); renderer.domElement.style.height = H_ + 'px'; ov.setAttribute('viewBox', '0 0 ' + W_ + ' ' + H_); ov.style.height = H_ + 'px'; const vw = document.getElementById('viewer'); if (vw) vw.style.height = H_ + 'px'; window.K.H = H_; }
+  function setH(h, pad, dpr) { h = Math.round(h); pad = Math.round(pad || 0); if (h === H_ && pad === PAD && (!dpr || Math.abs(dpr - renderer.getPixelRatio()) < 0.004)) return; H_ = h; PAD = pad; const w = W_ + 2 * PAD; if (dpr) renderer.setPixelRatio(dpr); renderer.setSize(w, H_, false); renderer.domElement.style.width = w + 'px'; renderer.domElement.style.height = H_ + 'px'; ov.setAttribute('viewBox', -PAD + ' 0 ' + w + ' ' + H_); ov.style.width = w + 'px'; ov.style.height = H_ + 'px'; const vw = document.getElementById('viewer'); if (vw) { vw.style.width = w + 'px'; vw.style.height = H_ + 'px'; } window.K.H = H_; window.K.PAD = PAD; }
   window.K = { comb, real, setH, DUR, sm, ez, lerp, mixC, part, t: 0, v: null, rod, arrow3, ball, tube, ring, unproj, leader, glyphLayer, tag3, toW, boxPlanes, T, S, C, ls, PAL, CSS, M, Mdir, ortho, persp, proj, R3, classifier, reset, tilt, offset, centre, cx, rotorGhost, addExtra, mk, isBld, inRotor, COVERS, TRAY, text, line, path, circle, arrow, tag, el, clearOv, W: W_, H: H_, scene, FADE: null };   // no fades: the drawing runs to the screen edges
   window.SCENES = window.SCENES || {};
 })();
@@ -1292,10 +1303,12 @@ window.INTERIOR = (function () {
   const LID = new Set(['lid', 'qipad', 'joystick']);
   const EXT = new Set(['panel', 'pvframe2', 'pvglass2', 'back2', 'toptube', 'bottomtube', 'vertical', 'lever', 'link', 'basetube', 'axle', 'bracket', 'plugT', 'bushing', 'panelbolt', 'xpin', 'plug', 'collar', 'keeperB', 'keeperF', 'wallpad', 'weld', 'fin']);
   const FLOOR = -820;   // finished floor below the stool (assumed 32 in sill height; the building asset has no interior floor)
+  /* o.cam = the room view (whole window, the wall below it and the floor: never cropped). o.dcam = optional detail view: the tray alone, enlarged, drawn under the room
+     view as a call out (tray parts, plants, phone and glyphs only), so small things read without cutting the window. */
   function draw(o) {
-    const k = K, T = k.T, cam = o.cam;
-    { const f = new T.Mesh(new T.BoxGeometry(2100, 30, 700), new T.MeshBasicMaterial()); f.position.copy(k.M(0, -331 - 350, FLOOR - 15)); f.userData = { own: true, extra: () => ({ fill: 0xececec, lc: 0, tone: 0.06 }) }; k.addExtra(f, k.scene); }
-    const box = o.box || { x0: -1050, x1: 1050, z0: FLOOR, z1: 2250, y0: -331 };
+    const k = K, T = k.T, cam = o.cam, dcam = o.dcam;
+    { const f = new T.Mesh(new T.BoxGeometry(2100, 30, 400), new T.MeshBasicMaterial()); f.position.copy(k.M(0, -331 - 200, FLOOR - 15)); f.userData = { own: true, room: true, extra: () => ({ fill: 0xececec, lc: 0, tone: 0.06 }) }; k.addExtra(f, k.scene); }
+    const box = o.box || { x0: -1050, x1: 1050, z0: FLOOR, z1: 2160, y0: -331 };
     const ext = (m) => k.inRotor(m) || EXT.has(m.userData.part);
     const mine = (m) => m.userData.extra || m.userData.glyph;
     k.ls.begin();
@@ -1303,35 +1316,48 @@ window.INTERIOR = (function () {
     k.ls.layer(k.scene, cam, { ...k.real([0, 300, -100], 1100), classify: (m) => (mine(m) || !ext(m) ? null : b1(m)), weight: 0.8, shadow: 0.2 });
     const gclip = k.boxPlanes(box);
     k.ls.layer(k.scene, cam, { classify: (m) => (k.isBld(m) && k.mk(m) === 'g_glass' ? { lc: 1, fill: k.PAL.glass, tone: 0, key: 'glass', clip: gclip } : null), fillAlpha: 0.5, ctxAlpha: 0.3, shadow: 0 });
-    const base = k.classifier({ glass: false, bldBox: box, hide: (p, m) => p === 'pvcable' || (o.hide && o.hide(p, m)), tint: o.tint });
+    const base = k.classifier({ glass: false, bldBox: box, bldHide: OUTER, hide: (p, m) => p === 'pvcable' || (o.hide && o.hide(p, m)), tint: o.tint });
     const lidA = o.lidAlpha === undefined ? 1 : o.lidAlpha;
-    const main = (m) => { if (m.userData.glyph) return null; if (m.userData.extra) return m.userData.layer ? null : base(m); if (!k.isBld(m) && !k.TRAY.has(m.userData.part) && ext(m)) return null; if (lidA < 0.999 && LID.has(m.userData.part)) return null; const c = base(m); if (c && o.band) c.band = true; return c; };
-    k.ls.layer(k.scene, cam, Object.assign({ ...k.real([0, -200, 100], 1250, [-0.5, -0.75, 1.25], 0.14), classify: main }, o.band ? { band: o.band } : {}));
-    if (lidA < 0.999) k.ls.layer(k.scene, cam, { classify: (m) => (LID.has(m.userData.part) && !m.userData.extra ? base(m) : null), fillAlpha: lidA, inkAlpha: 0.35 + 0.65 * lidA, shadow: 0 });
-    k.glyphLayer(cam);
-    if (o.top) k.ls.layer(k.scene, cam, { classify: (m) => (m.userData.layer === 'top' ? m.userData.extra({}, m) : null), shadow: 0.4 });
+    const main = (m) => { if (m.userData.glyph) return null; if (m.userData.extra) return m.userData.layer ? null : base(m); if (!k.isBld(m) && !k.TRAY.has(m.userData.part) && ext(m)) return null; if (lidA < 0.999 && LID.has(m.userData.part)) return null; return base(m); };
+    k.ls.layer(k.scene, cam, { ...k.real([0, -200, 100], 1250, [-0.5, -0.75, 1.25], 0.14), classify: main });
+    const lidL = (c) => { if (lidA < 0.999) k.ls.layer(k.scene, c, { classify: (m) => (LID.has(m.userData.part) && !m.userData.extra ? base(m) : null), fillAlpha: lidA, inkAlpha: 0.35 + 0.65 * lidA, shadow: 0 }); };
+    const topL = (c) => { if (o.top) k.ls.layer(k.scene, c, { classify: (m) => (m.userData.layer === 'top' ? m.userData.extra({}, m) : null), shadow: 0.4 }); };
+    lidL(cam);
+    if (o.xray) k.ls.layer(k.scene, cam, { classify: (m) => (mine(m) || !ext(m) ? null : b1(m)), weight: 0.75, inkAlpha: 0.6, fillAlpha: 0.3, shadow: 0 });
+    if (!dcam) { k.glyphLayer(cam); topL(cam); return; }
+    topL(cam);
+    const dmain = (m) => { if (m.userData.glyph || m.userData.room || k.isBld(m)) return null; if (m.userData.extra) return m.userData.layer ? null : base(m); if (!k.TRAY.has(m.userData.part)) return null; if (lidA < 0.999 && LID.has(m.userData.part)) return null; return base(m); };
+    k.ls.layer(k.scene, dcam, { ...k.real([0, -264, 60], 700, [-0.5, -0.75, 1.25], 0.14), classify: dmain });
+    lidL(dcam); k.glyphLayer(dcam); topL(dcam);
+    /* call out lines from the tray on the sill to the enlarged tray */
+    [-474, 474].forEach((x) => { const a = k.proj(cam, [x, -379, -36]), b = k.proj(dcam, [x, -150, 122]); k.line([a, b], { stroke: '#b9bdc2', w: 1.6 }); });
   }
+  const OUTER = new Set(['brick', 'mortar', 'stone', 'stoneb', 'fe', 'walk', 'nbl', 'nbr', 'metal', 'dark']);   // the room view shows the inside face of the wall only: a clean white wall panel with the window in it
   // deterministic pseudo random
   const rnd = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
   let leafG = null;
-  function leafGeo() { if (leafG) return leafG; const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.bezierCurveTo(0.62, 0.22, 0.52, 0.72, 0, 1); sh.bezierCurveTo(-0.52, 0.72, -0.62, 0.22, 0, 0); leafG = new THREE.ShapeGeometry(sh, 10); return leafG; }
-  /* plants for the planter (new, small 3D models; no asset existed): leaves are flat pointed blades on a shared unit geometry.
-     grow(i) -> 0..1 growth of plant i. Returns the group (three world). */
+  /* one leaf: a pointed blade, unit length along +y, folded slightly along the midrib so the midrib reads as a fine line */
+  function leafGeo() { if (leafG) return leafG; const T = THREE; const half = (sg) => { const sh = new T.Shape(); sh.moveTo(0, 0); sh.bezierCurveTo(0.56 * sg, 0.2, 0.46 * sg, 0.7, 0, 1); sh.lineTo(0, 0); const g = new T.ShapeGeometry(sh, 10); g.rotateY(-0.3 * sg); return g; };
+    leafG = T.BufferGeometryUtils.mergeBufferGeometries([half(1), half(-1)]); leafG.computeVertexNormals(); return leafG; }
+  /* plants for the planter (new small 3D models; no asset existed): conceptual but individual. Two blade plants (long pointed blades fanning from the soil) and two
+     leafy plants (thin stems, leaves set alternately along each stem and one at the tip). Muted greens, ink outlines. grow(i) -> 0..1 growth of plant i. */
   function plants(grow) {
     const k = K, T = THREE, G = new T.Group(); const SOILZ = 100;
-    const soil = new T.Mesh(new T.BoxGeometry(478, 4, 212), new T.MeshBasicMaterial()); soil.position.copy(k.M(-203, -264, SOILZ - 2)); soil.userData.extra = () => ({ fill: k.PAL.soil, lc: 2, tone: 0.05, key: 'soil', band: true }); G.add(soil);
-    const SPEC = [ { x: -385, y: -272, n: 11, L: 170, W: 21, e0: 64, e1: 87, kind: 0 }, { x: -272, y: -250, n: 14, L: 40, W: 24, e0: 38, e1: 82, kind: 1 }, { x: -160, y: -278, n: 10, L: 215, W: 19, e0: 68, e1: 88, kind: 0 }, { x: -52, y: -252, n: 13, L: 36, W: 22, e0: 35, e1: 80, kind: 1 } ];
-    SPEC.forEach((s, pi) => { const g = Math.max(0, Math.min(1, grow(pi))); if (g < 0.01) return; const P = new T.Group(); P.position.copy(k.M(s.x, s.y, SOILZ)); P.scale.setScalar(0.25 + 0.75 * g);
-      const n = Math.max(1, Math.round(s.n * Math.min(1, g * 1.15)));
-      for (let i = 0; i < n; i++) { const r1 = rnd(pi * 31 + i), r2 = rnd(pi * 57 + i * 3 + 1), r3 = rnd(pi * 11 + i * 7 + 2);
-        const az = (i / s.n) * Math.PI * 2 * 1.618 + r1 * 0.5, el = (s.e0 + (s.e1 - s.e0) * (1 - i / s.n) + r2 * 6) * Math.PI / 180, L = s.L * (0.7 + 0.3 * r3) * (0.6 + 0.4 * (1 - i / s.n * 0.5));
-        const lf = new T.Mesh(leafGeo(), new T.MeshBasicMaterial({ side: T.DoubleSide })); lf.scale.set(s.W * (0.8 + 0.3 * r2), L, 1);
-        const pv = new T.Group(); pv.rotation.order = 'YXZ'; pv.rotation.y = az; pv.rotation.x = Math.PI / 2 - el; if (s.kind === 1) lf.position.y = 45 + 85 * r1;   // short stem offset for the leafy kind
-        const fill = (i + pi) % 3 === 0 ? 0xc9d8c4 : 0xdfe8da;   // muted, near white greens with ink outlines lf.userData.extra = () => ({ fill, lc: 2, tone: 0.1, band: true }); pv.add(lf);
-        if (s.kind === 1) { const st = new T.Mesh(new T.CylinderGeometry(1.1, 1.1, lf.position.y, 6), new T.MeshBasicMaterial()); st.position.y = lf.position.y / 2; st.userData.own = true; st.userData.extra = () => ({ fill: 0x9aa896, lc: 2, tone: 0, key: 'stem' + pi }); pv.add(st); }
+    const soil = new T.Mesh(new T.BoxGeometry(478, 4, 212), new T.MeshBasicMaterial()); soil.position.copy(k.M(-203, -264, SOILZ - 2)); soil.userData = { own: true, extra: () => ({ fill: 0xa8a199, lc: 2, tone: 0.05, key: 'soil' }) }; G.add(soil);
+    const GREEN = [0xb9cdb1, 0xcbdac4, 0xa9c1a2];
+    const leaf = (w, l, fill) => { const m = new T.Mesh(leafGeo(), new T.MeshBasicMaterial({ side: T.DoubleSide })); m.scale.set(w, l, w); m.userData.extra = () => ({ fill, lc: 2, tone: 0.16 }); return m; };
+    const SPEC = [ { x: -385, y: -268, kind: 0, n: 9, L: 250, W: 30 }, { x: -268, y: -252, kind: 1, n: 5, L: 175, W: 60 }, { x: -150, y: -274, kind: 0, n: 7, L: 185, W: 26 }, { x: -52, y: -254, kind: 1, n: 4, L: 130, W: 72 } ];
+    SPEC.forEach((s, pi) => { const g = Math.max(0, Math.min(1, grow(pi))); if (g < 0.01) return; const P = new T.Group(); P.position.copy(k.M(s.x, s.y, SOILZ)); P.scale.setScalar(0.12 + 0.88 * g);
+      for (let i = 0; i < s.n; i++) { const r1 = rnd(pi * 31 + i), r2 = rnd(pi * 57 + i * 3 + 1), r3 = rnd(pi * 11 + i * 7 + 2); const u = k.sm((g * (s.n + 1.5) - i) / 2.5); if (u < 0.02) continue;   // blades and stems appear one after another
+        const pv = new T.Group(); pv.rotation.order = 'YXZ'; pv.rotation.y = i * 2.39996 + r1 * 0.5; pv.scale.setScalar(0.3 + 0.7 * u);
+        if (s.kind === 0) { pv.rotation.x = (5 + 26 * (i / s.n) + 6 * r2) * Math.PI / 180; pv.add(leaf(s.W * (0.85 + 0.3 * r2), s.L * (1 - 0.45 * i / s.n) * (0.88 + 0.24 * r3), GREEN[(i + pi) % 3])); }
+        else { pv.rotation.x = (8 + 30 * (i / s.n) + 8 * r2) * Math.PI / 180; const h = s.L * (1 - 0.3 * i / s.n) * (0.85 + 0.3 * r3);
+          const st = new T.Mesh(new T.CylinderGeometry(1.5, 1.9, h, 6), new T.MeshBasicMaterial()); st.position.y = h / 2; st.userData = { own: true, extra: () => ({ fill: 0x93a58d, lc: 2, tone: 0, key: 'stem' + pi + '-' + i }) }; pv.add(st);
+          const m = 4; for (let j = 0; j <= m; j++) { const t = 0.34 + 0.66 * j / m, q = rnd(pi * 13 + i * 5 + j); const lg = new T.Group(); lg.position.y = t * h; lg.rotation.order = 'YXZ'; lg.rotation.y = j * 2.39996 + q; lg.rotation.x = j === m ? 0.18 : 0.95 + 0.25 * q;
+            const sz = s.W * (0.62 + 0.38 * Math.sin(Math.PI * (0.25 + 0.6 * t))); lg.add(leaf(sz * 0.62, sz, GREEN[(i + j + pi) % 3])); pv.add(lg); } }
         P.add(pv); }
       G.add(P); });
-    soil.userData.own = true; return k.addExtra(G, k.scene);
+    return k.addExtra(G, k.scene);
   }
   // a phone (new small model): rounded slab 72 x 150 x 8 with a screen inset, centre c (model), yaw in radians
   function phone(c, yaw) {
@@ -1393,7 +1419,7 @@ SCENES['03-facades'] = function (arg) {
   const HIDE = new Set(['cables', 'logger', 'battery', 'interior', 'entry']);
   const cls = (ghost) => (o) => { const u = o.userData; if (!u.comp || HIDE.has(u.comp) || u.tube) return null;
     let q = o, gh = false; while (q) { if (q.userData.ghost) gh = true; q = q.parent; } if (gh !== ghost) return null;
-    if (u.pvFace) return { surf: 1, fill: ghost ? k.PAL.blueSoft : k.PAL.cell, key: 'pv' + u.node, lc: 2, tone: 0, offset: -1 };
+    if (u.pvFace) return { surf: 1, cell: 0.158, fill: ghost ? k.PAL.blueSoft : k.PAL.cell, key: 'pv' + u.node, lc: 2, tone: 0, offset: -1 };
     if (u.panel) return { fill: 0xe9ecef, surf: 4, key: 'pv' + u.node };
     const nm = (u.comp + ' ' + (u.node || '')).toLowerCase();   // very soft colour coding per material
     if (/glass|glaz|window/.test(nm)) return { fill: 0xdfeaf2 }; if (/slab|concrete|floor|wall|base|roof/.test(nm)) return { fill: 0xececec }; if (/mullion|transom/.test(nm)) return { fill: 0xe4e4e4 };
@@ -1438,8 +1464,7 @@ SCENES['07-sun'] = function (arg) {
   // month 0..1 (slider) or the autoplay sweep January -> December; tilt interpolated between the monthly settings
   // same mapping as the player's readout: month index = round(v * 11); the tilt rests on each month's value and moves quickly where the readout switches
   const mv = arg.b ? null : (k.v !== null ? k.v : Math.max(0, Math.min(1, (k.t - 1) / 13.5))); let bf = arg.b || 20; if (mv !== null) { const x = Math.max(0, Math.min(11, mv * 11)), i = Math.min(10, Math.floor(x)); bf = TL[i] + (TL[i + 1] - TL[i]) * k.sm((x - i - 0.3) / 0.4); if (k.v === null) k.autoV = mv; }
-  const b = Math.round(bf); k.tilt(bf); SCENES._b = bf;
-  k.tilt(b);
+  const b = Math.round(bf); k.tilt(bf); SCENES._b = bf;   /* one rebuild per frame, the panel follows the continuous tilt (the readout shows whole degrees) */
   const cam = k.ortho({ tgt: [0, 150, -150], dir: [1, 0, 0], s: 0.74, at: [455, 880] });
   const ghosts = (arg.ghost ? [20, 43, 64] : []).filter((a) => a !== b).map((a) => { const g = k.rotorGhost(a); g.userData.ghost = true; return g; });
   const inGhost = (o) => { let q = o; while (q) { if (q.userData.ghost) return true; q = q.parent; } return false; };
@@ -1464,7 +1489,7 @@ SCENES.sunGlyphs = function (cam, b) {
   const RS = 115, c0 = k.R3(X, 300, 66), p0 = k.proj(cam, c0), p1 = k.proj(cam, c0.clone().add(n.clone().multiplyScalar(100))), dx = p1[0] - p0[0], dy = p1[1] - p0[1], rpx = RS * Math.hypot(dx, dy) / 100;
   let D = 900; if (dx > 0.01) D = Math.min(D, (1080 - rpx - 28 - p0[0]) / dx * 100); if (dy < -0.01) D = Math.min(D, (p0[1] - 215 - rpx) / -dy * 100);
   const sun = c0.clone().add(n.clone().multiplyScalar(D)), LA = Math.max(160, D - RS - 60);
-  [130, 300, 470].forEach((Dd) => { const p = k.R3(X, Dd, 78); const q = p.clone().add(n.clone().multiplyScalar(Dd === 300 ? LA - 40 : LA)); k.comb([q], [p], 0xfbf1b0, { w: 7, header: false }); });   // poster block arrow, pale yellow
+  [130, 300, 470].forEach((Dd) => { const p = k.R3(X, Dd, 78); const q = p.clone().add(n.clone().multiplyScalar(Dd === 300 ? LA - 40 : LA)); k.comb([q], [p], 0xfbf1b0, { w: 12, header: false }); });   // poster block arrow, pale yellow
   SCENES._sunPt = sun; SCENES._sunR = [sun.clone(), sun.clone().add(n.clone().multiplyScalar(RS))];   // photographic sun drawn as an image in the overlay (client's reference)
   k.ring([X, H.y, H.z], 640, 1.7, k.PAL.ink, { n: new THREE.Vector3(1, 0, 0), arc: (b - 1.5) * r, rot: -(b - 1.5) * r, tone: 0 });
   k.rod([X, H.y + 560, H.z], [X, H.y + 690, H.z], 1.2, 0x8b9097, { tone: 0 });
@@ -1547,7 +1572,7 @@ SCENES['10-wind'] = function (arg) {
   const cam2 = k.ortho({ tgt: [0, 9000, 0], dir: [0, 1, 0], s: 1, at: [540, 1000] });
   const P3 = (x, y) => new T.Vector3(540 - x, 1000 - y, -9000), nrm = new T.Vector3(0, 0, -1);
   const poly = (pts, fill, key) => { const sh = new T.Shape(); pts.forEach((q, i) => (i ? sh.lineTo(540 - q[0], 1000 - q[1]) : sh.moveTo(540 - q[0], 1000 - q[1]))); const m = new T.Mesh(new T.ShapeGeometry(sh), new T.MeshBasicMaterial({ side: T.DoubleSide })); m.position.z = -9000; m.userData = { own: true, glyph: { fill, tone: 0, key, ink: true } }; return k.addExtra(m, k.scene); };
-  const x0 = 250, x1 = 830, yb = 1010, ys = 1150, ym = 1262, d = k.ez(1.2, 2.6);
+  const x0 = 215, x1 = 765, yb = 1010, ys = 1150, ym = 1262, d = k.ez(1.2, 2.6);
   if (d > 0.01) {
     poly([[x0 - 8, yb], [x1 + 8, yb], [x1 + 8, yb + 9], [x0 - 8, yb + 9]], 0xffffff, 'beam');
     [x0, x1].forEach((x, i) => poly([[x, yb + 9], [x - 13, yb + 31], [x + 13, yb + 31]], 0xffffff, 'sup' + i));
@@ -1565,7 +1590,7 @@ SCENES['10-wind'] = function (arg) {
     k.text(40, yb + 6, 'load', { size: 34, fill: G, op: d }); k.text(40, ys + 10, 'shear', { size: 34, fill: G, op: d }); k.text(40, ym + 44, 'moment', { size: 34, fill: G, op: d });
     k.text(1040, yb + 6, 'w = ' + Math.round(w) + ' lb/ft', Object.assign({ anchor: 'end' }, o)); k.text(1040, ys + 10, 'V = ' + Math.round(V) + ' lb', Object.assign({ anchor: 'end' }, o));
     k.text(1040, ym + 44, 'M = ' + Mm.toFixed(1) + ' lb·ft', Object.assign({ anchor: 'end' }, o));
-    k.text(40, 1392, 'wind governs · design case 40.5 lb·ft', { size: 34, fill: G, op: k.ez(2.4, 3.6) });
+    k.text(xm, 1392, 'design case 40.5 lb·ft', { size: 34, fill: G, anchor: 'middle', op: k.ez(2.4, 3.6) });
   }
   return { b, p, w, V, M: Mm };
 };
@@ -1679,36 +1704,36 @@ SCENES['13-joints'] = function (arg) {
 };
 
 /* ---- scenes/14-tray.js ---- */
-/* 14 · Indoors, it becomes a windowsill garden. Interior view from the room (INTERIOR set): tray v11 on the stool of the real window.
-   Plants (new small 3D leaf models) grow in the waterproof left compartment; a soft pastel yellow band of sunlight (shader band on a
-   vertical plane, no geometry) drifts across the tray. Camera: orthographic three quarter from the room, slightly above. */
+/* 14 · Indoors, it becomes a windowsill garden. Interior view from the room (INTERIOR set): the whole window, the wall below it and the floor,
+   with tray v11 on the stool. Underneath, the tray alone is drawn enlarged as a call out, where four plants (new small 3D models) grow one after another
+   in the waterproof left compartment. Cameras: orthographic three quarter from the room, slightly above; the detail pushes in slowly. */
 SCENES['14-tray'] = function (arg) {
   const k = K; k.tilt(43);
-  const cam = k.ortho({ tgt: [0, -264, 60], dir: [0.42, -1, 0.5], s: k.lerp(0.43, 0.46, k.ez(0, 12)), at: [540, 1010] });
-  INTERIOR.plants((i) => k.ez(1.6 + i * 1.5, 4.6 + i * 1.5));
-  const c = Math.cos(0.5), s = Math.sin(0.5), n = new THREE.Vector3(c, 0, -s), x0 = k.lerp(-620, 160, k.ez(0.5, 12.5));   // band plane normal (model: cos, sin, 0) and where it crosses y = -264
-  const p = k.M(x0, -264, 0);
-  INTERIOR.draw({ cam });   // the sunlight band was removed (it read as an error)
+  const cam = k.ortho({ tgt: [0, -264, 60], dir: [0.42, -1, 0.5], s: 0.27, at: [540, 682] });
+  const dcam = k.ortho({ tgt: [0, -264, 60], dir: [0.42, -1, 0.5], s: k.lerp(0.7, 0.75, k.ez(0, 12)), at: [540, 1210] });
+  INTERIOR.plants((i) => k.ez(1.4 + i * 1.5, 5.4 + i * 1.5));
+  INTERIOR.draw({ cam, dcam });
   return {};
 };
 
 /* ---- scenes/15-battery.js ---- */
-/* 15 · Power, where you would plug in anyway. Same interior set; the camera eases to the right half of the tray. The lid (with pad and joystick)
-   ghosts so the battery module shows in its bay, the front outlets are tagged one after another (3D leaders, Fraunces labels),
+/* 15 · Power, where you would plug in anyway. Same interior set: the room view stays whole (window, wall, floor); the enlarged tray underneath eases closer.
+   The lid (with pad and joystick) ghosts so the battery module shows in its bay, the front outlets are tagged one after another (3D leaders, Fraunces labels),
    the lid returns, a phone (new small model) lands on the wireless pad and a pastel blue ring pulses once. */
 SCENES['15-battery'] = function (arg) {
   const k = K; k.tilt(43);
   const e = k.ez(0, 3);
-  const cam = k.ortho({ tgt: [k.lerp(0, 232, e), -264, 60], dir: [k.lerp(0.42, 0.3, e), -1, k.lerp(0.5, 0.56, e)], s: k.lerp(0.43, 1.22, e), at: [540, k.lerp(1010, 1000, e)] });
+  const cam = k.ortho({ tgt: [0, -264, 60], dir: [0.42, -1, 0.5], s: 0.27, at: [540, 682] });
+  const dcam = k.ortho({ tgt: [k.lerp(0, 30, e), -264, 60], dir: [k.lerp(0.42, 0.34, e), -1, k.lerp(0.5, 0.54, e)], s: k.lerp(0.75, 0.9, e), at: [540, k.lerp(1210, 1122, e)] });
   const ghost = k.ez(2.4, 3.8) - k.ez(8.2, 9.4);
-  const TAGS = [['USB-C', [127, -379, 44], [170, 1290]], ['USB-A', [172, -379, 44], [380, 1340]], ['USB-B', [198, -379, 44], [600, 1340]], ['AC', [247, -379, 40], [820, 1300]]];
+  const TAGS = [['USB-C', [127, -379, 44], -250], ['USB-A', [172, -379, 44], -95], ['USB-B', [198, -379, 44], 60], ['AC', [247, -379, 40], 190]];
   const lab = [];
-  TAGS.forEach(([name, a, at], i) => { const u = k.ez(4 + i * 0.9, 4.8 + i * 0.9); k.leader(cam, a, [at[0], at[1] - 46], { u, dot: 4 }); lab.push([name, at, k.ez(4.6 + i * 0.9, 5.3 + i * 0.9)]); });
+  TAGS.forEach(([name, a, dx], i) => { const u = k.ez(4 + i * 0.9, 4.8 + i * 0.9); const at = [k.proj(dcam, [198, -379, 44])[0] + dx, 1392]; k.leader(dcam, a, [at[0], at[1] - 42], { u, dot: 3 }); lab.push([name, at, k.ez(4.6 + i * 0.9, 5.3 + i * 0.9)]); });
   const drop = k.ez(9.4, 10.8), pad = [338, -264, 120];
   if (drop > 0.01) INTERIOR.phone([pad[0], pad[1], pad[2] + 1 + 150 * (1 - drop) * (1 - drop)], 0.22 - 0.5 * (1 - drop));
   const pu = k.ez(10.8, 12.4); if (pu > 0.01) k.ring([pad[0], pad[1], pad[2] + 1], 62 + 34 * Math.sin(Math.PI * pu) , 3.2, k.PAL.blue, { n: new THREE.Vector3(0, 1, 0), tone: 0 });
-  INTERIOR.draw({ cam, lidAlpha: 1 - 0.86 * ghost, top: true, tint: (p) => (p === 'battmod' ? k.mixC(0xffffff, k.PAL.blueSoft, ghost) : undefined) });
-  lab.forEach(([name, at, op]) => k.text(at[0], at[1], name, { size: 44, anchor: 'middle', op }));
+  INTERIOR.draw({ cam, dcam, lidAlpha: 1 - 0.86 * ghost, top: true, tint: (p) => (p === 'battmod' ? k.mixC(0xffffff, k.PAL.blueSoft, ghost) : undefined) });
+  lab.forEach(([name, at, op]) => k.text(at[0], at[1], name, { size: 38, anchor: 'middle', op }));
   return {};
 };
 
@@ -1720,9 +1745,10 @@ SCENES['16-joystick'] = function (arg) {
   k.tilt(b);
   const P = [102, -264, 112], a = (u - 0.5) * 0.52;                                    // lean about the x axis through the ball of the stick
   [k.C.kit, k.S._g().dyn].forEach((G) => G.traverse((o) => { if (o.isMesh && o.userData.part === 'joystick' && (k.mk(o) === 'metal' || k.mk(o) === 'accent')) { o.rotation.x = a; o.position.set(0, P[1] - (P[1] * Math.cos(a) - P[2] * Math.sin(a)), P[2] - (P[1] * Math.sin(a) + P[2] * Math.cos(a))); } }));
-  const cam = k.ortho({ tgt: [120, -120, 60], dir: [0.42, -1, 1.2], s: 1.0, at: [540, 900] });
-  INTERIOR.draw({ cam });
-  k.text(1010, 400, Math.round(b) + '°', { size: 120, weight: 300, anchor: 'end' });
+  const cam = k.ortho({ tgt: [0, -264, 60], dir: [0.42, -1, 0.5], s: 0.27, at: [540, 682] });   // room view: the whole window, wall and floor, panel beyond the glass
+  const dcam = k.ortho({ tgt: [0, -264, 60], dir: [0.42, -1, 0.5], s: 0.75, at: [540, 1210] });   // the tray enlarged, so the joystick reads
+  INTERIOR.draw({ cam, dcam, xray: true });   // the panel is also ghosted through the wall, so its tilt reads at every angle
+  k.text(1010, 330, Math.round(b) + '°', { size: 120, weight: 300, anchor: 'end' });
   return {};
 };
 

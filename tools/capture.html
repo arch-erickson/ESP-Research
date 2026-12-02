@@ -1,0 +1,22 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Wind-Sill PV · scene capture</title>
+<style>@font-face{font-family:Fraunces;font-weight:300;font-style:normal;src:url(fonts/fraunces-latin-300-normal.woff2) format("woff2")}@font-face{font-family:Fraunces;font-weight:400;font-style:normal;src:url(fonts/fraunces-latin-400-normal.woff2) format("woff2")}html,body{margin:0;background:#fff;overflow:hidden}#stage{position:relative;width:1080px;height:1920px;background:#fff;overflow:hidden}#el{position:absolute;inset:0}</style></head><body>
+<div id="stage"><div id="el" class="scene"></div></div>
+<script>
+  // ?h=2340 sets the stage height (the stage is always 1080 wide), so the clip has the same layout as the live scene on a phone of that aspect
+  var hh = +((/[?&]h=(\d+)/.exec(location.search) || [])[1] || 1920), pp = +((/[?&]pad=(\d+)/.exec(location.search) || [])[1] || 0); document.getElementById('stage').style.height = hh + 'px'; document.getElementById('stage').style.width = (1080 + 2 * pp) + 'px';
+  // capture mode: one scene, no player chrome, no caption. ?q=high|low sets the render quality used by scenes3d.js
+  var q = /[?&]q=low/.test(location.search) ? { dpr: 0.6, shadow: 1024 } : /[?&]q=mid/.test(location.search) ? { dpr: 1, shadow: 2048 } : { dpr: 2, shadow: 4096 };
+  q.pad = pp; window.S3D_QUALITY = q;
+</script>
+<script src="../assets/steps.js"></script>
+<script src="../assets/scenes3d.js"></script>
+<script>
+  window.CAP = {
+    steps: function () { return window.STEPS.map(function (s, i) { return { id: s.id, n: i + 1, dur: s.dur }; }); },
+    gpu: function () { try { var c = document.createElement('canvas'), g = c.getContext('webgl2') || c.getContext('webgl'), e = g.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER); } catch (x) { return 'none'; } },
+    start: function (id) { var s = window.STEPS.find(function (x) { return x.id === id; }); CAP.scene = window.SCENES[id](document.getElementById('el'), { step: s }); CAP.scene.slider(0);   // the player's opening call, ignored by the scene
+      return window.S3D_BOOT().then(function () { return document.fonts.load('400 44px Fraunces'); }).then(function () { return document.fonts.load('300 80px Fraunces'); }).then(function () { return new Promise(function (r) { setTimeout(r, 400); }); }); },
+    frame: function (t) { CAP.scene.update(t); K.C.renderer.getContext().finish(); return true; },
+    stop: function () { if (CAP.scene) CAP.scene.destroy(); CAP.scene = null; }
+  };
+</script></body></html>
