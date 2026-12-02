@@ -10,7 +10,7 @@
    and rewrites assets/videos.js. It aborts unless the WebGL renderer string contains "NVIDIA" (override: --allow-any-gpu). */
 const fs = require('fs'), path = require('path'), http = require('http'), { spawn, spawnSync } = require('child_process');
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf('--' + k); return i < 0 ? d : args[i + 1]; }, flag = (k) => args.includes('--' + k);
-const SITE = path.resolve(__dirname, '..'), FPS = +opt('fps', 30), SW = 1300, SH = 2340, PADV = 110, SIZE = opt('size', SW + 'x' + SH).split('x').map(Number), Q = opt('quality', 'high'), CRF = opt('crf', '22'), FFMPEG = opt('ffmpeg', 'ffmpeg');
+const SITE = path.resolve(__dirname, '..'), FPS = +opt('fps', 30), SW = 1300, SH = 2340, PADV = 110, SIZE = opt('size', SW + 'x' + SH).split('x').map(Number), Q = opt('quality', 'high'), CRF = opt('crf', '22'), FFMPEG = opt('ffmpeg', (() => { try { return require('ffmpeg-static') || 'ffmpeg'; } catch (e) { return 'ffmpeg'; } })());
 const ALL = ['intro', 'problem', 'facades', 'window', 'iterations', 'structure', 'loadpath', 'joints', 'tray', 'battery'];
 const ONLY = opt('only', '') ? opt('only', '').split(',') : ALL;
 let chromium; try { chromium = require('playwright').chromium; } catch (e) { try { chromium = require(process.env.PLAYWRIGHT || 'playwright-core').chromium; } catch (e2) { console.error('Playwright not found: npm i playwright && npx playwright install chromium'); process.exit(1); } }
@@ -21,7 +21,7 @@ const pad = (n) => String(n).padStart(2, '0');
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r)); const port = server.address().port;
   const gpuArgs = process.platform === 'win32' ? ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--force_high_performance_gpu'] : flag('allow-any-gpu') ? ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : ['--enable-gpu', '--ignore-gpu-blocklist'];
-  const browser = await chromium.launch({ headless: !flag('headed'), args: gpuArgs });
+  const browser = await chromium.launch({ headless: !flag('headed'), args: gpuArgs, ...(opt('channel', '') ? { channel: opt('channel', '') } : {}) });
   const page = await browser.newPage({ viewport: { width: SW, height: SH }, deviceScaleFactor: Math.min(1, SIZE[0] / SW) });
   page.on('pageerror', (e) => console.log('page error:', e.message.slice(0, 300)));
   await page.goto('http://127.0.0.1:' + port + '/tools/capture.html?q=' + Q + '&h=' + SH + '&pad=' + PADV); await page.waitForFunction(() => window.CAP && window.SCENES);
