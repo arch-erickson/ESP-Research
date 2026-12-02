@@ -39,9 +39,9 @@
     </header>
 
     <div class="rail" id="rail">
-      <button id="prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg><span>Previous</span></button>
-      <button id="next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg><span>Next</span></button>
-      <button id="learnbtn" aria-label="Learn more"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg><span>Learn more</span></button>
+      <button id="prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span>Previous</span></button>
+      <button id="next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg><span>Next</span></button>
+      <button id="learnbtn" aria-label="Learn more"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg><span>Learn more</span></button>
       <button id="play" aria-label="Pause"><svg viewBox="0 0 24 24"><path id="playicon" d="M8 5v14M16 5v14"/></svg><span id="playlabel">Pause</span></button>
     </div>
 
@@ -57,21 +57,12 @@
     </div>
 
     <div class="tut" id="tut" hidden>
+      <div class="zone" id="tutzone"></div>
       <div class="glass" role="dialog" aria-label="How to navigate">
-        <h2>How this works</h2>
-        <ul class="touch">
-          <li><svg viewBox="0 0 24 24"><path d="M12 20V5M6 11l6-6 6 6"/></svg><span><b>Swipe up</b> for the next slide</span></li>
-          <li><svg viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6"/></svg><span><b>Swipe down</b> to go back</span></li>
-          <li><svg viewBox="0 0 24 24"><path d="M20 12H5M11 6l-6 6 6 6"/></svg><span><b>Swipe left</b> to learn more</span></li>
-          <li><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8" opacity=".45"/></svg><span><b>Tap</b> to pause or play</span></li>
-        </ul>
-        <ul class="desk">
-          <li><svg viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6"/></svg><span><b>Scroll</b> or press the arrow keys to move between slides</span></li>
-          <li><svg viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg><span><b>Learn more</b> opens the detail and sources</span></li>
-          <li><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8" opacity=".45"/></svg><span><b>Click</b> or press space to pause or play</span></li>
-        </ul>
-        <p>Slides also advance by themselves.</p>
+        <div class="tico" id="tutico"></div>
+        <p class="ttext" id="tuttext"></p>
         <button id="tutok">Got it</button>
+        <div class="dots" id="tutdots"><i></i><i></i><i></i></div>
       </div>
     </div>
     <aside class="learn" id="learn" aria-hidden="true">

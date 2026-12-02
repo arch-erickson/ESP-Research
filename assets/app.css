@@ -177,17 +177,32 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
   .credits .who{gap:6px}
 }
 
-/* first visit tutorial, glass card */
-.tut{position:absolute;inset:0;z-index:20;display:grid;place-items:center;padding:24px;background:rgba(20,20,20,.18);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);transition:opacity .35s}
+/* first visit tutorial: one tip per glass card */
+.tut{position:absolute;inset:0;z-index:20;display:grid;place-items:center;padding:24px;background:rgba(20,20,20,.14);transition:opacity .35s}
 .tut[hidden]{display:none}.tut.out{opacity:0}
-.tut .glass{width:100%;max-width:320px;padding:26px 24px 22px;border-radius:28px;background:rgba(255,255,255,.58);-webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5);border:1px solid rgba(255,255,255,.85);box-shadow:0 24px 60px rgba(20,20,20,.22),inset 0 1px 0 rgba(255,255,255,.9);color:var(--ink)}
-.tut h2{font-weight:400;font-size:26px;letter-spacing:-.01em;margin:0 0 16px}
-.tut ul{list-style:none;margin:0;padding:0;display:grid;gap:12px}
-.tut li{display:flex;align-items:center;gap:14px;font-size:16px;line-height:1.3;font-weight:300}
-.tut li b{font-weight:600}
-.tut li svg{flex:none;width:22px;height:22px;padding:9px;box-sizing:content-box;border-radius:50%;background:rgba(255,255,255,.7);border:1px solid rgba(20,20,20,.1);stroke-width:1.6}
-.tut p{font-size:13px;color:var(--grey);margin:16px 0 18px}
+.tut .zone{position:absolute;top:0;bottom:0;background:rgba(255,255,255,.32);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);transition:all .45s cubic-bezier(.2,.7,.2,1)}
+.tut[data-tip=right] .zone{left:36%;right:0;border-left:1px solid rgba(255,255,255,.9)}
+.tut[data-tip=left] .zone{left:0;right:64%;border-right:1px solid rgba(255,255,255,.9)}
+.tut[data-tip=up] .zone{left:0;right:0;top:62%;border-top:1px solid rgba(255,255,255,.9)}
+.tut .glass{position:relative;width:100%;max-width:280px;padding:26px 24px 18px;border-radius:30px;text-align:center;background:rgba(255,255,255,.6);-webkit-backdrop-filter:blur(24px) saturate(1.6);backdrop-filter:blur(24px) saturate(1.6);border:1px solid rgba(255,255,255,.9);box-shadow:0 24px 60px rgba(20,20,20,.22),inset 0 1px 0 rgba(255,255,255,.95);color:var(--ink)}
+.tut .glass.in{animation:tutin .4s cubic-bezier(.2,.7,.2,1)}
+@keyframes tutin{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
+.tut .tico svg{width:26px;height:26px;padding:15px;box-sizing:content-box;border-radius:50%;background:rgba(255,255,255,.75);border:1px solid rgba(20,20,20,.1);stroke-width:1.6}
+.tut[data-tip=right] .tico svg{animation:nudgex 1.4s ease-in-out infinite}
+.tut[data-tip=left] .tico svg{animation:nudgex 1.4s ease-in-out infinite reverse}
+.tut[data-tip=up] .tico svg{animation:nudgey 1.4s ease-in-out infinite}
+@keyframes nudgex{0%,100%{transform:translateX(-4px)}50%{transform:translateX(5px)}}
+@keyframes nudgey{0%,100%{transform:translateY(4px)}50%{transform:translateY(-5px)}}
+.tut .ttext{font-size:18px;line-height:1.35;font-weight:300;margin:14px 0 20px;text-wrap:balance;color:var(--ink)}
+.tut .ttext b{font-weight:600}
 .tut button{display:block;width:100%;padding:14px;border-radius:999px;background:var(--ink);color:#fff;font:500 16px var(--font);letter-spacing:.02em}
-.tut .desk{display:none}
-@media (hover:hover) and (pointer:fine){ .tut .touch{display:none} .tut .desk{display:grid} }
+.tut .dots{display:flex;justify-content:center;gap:7px;margin-top:14px}
+.tut .dots i{width:6px;height:6px;border-radius:50%;background:rgba(20,20,20,.22)}
+.tut .dots i.on{background:var(--ink)}
+@media (prefers-reduced-motion:reduce){ .tut .tico svg{animation:none!important} }
 #app.infs #fsbtn{display:none}
+
+/* story style on touch screens: taps replace Previous / Next */
+@media (pointer:coarse){ .rail #prev,.rail #next{display:none} }
+.reel{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.learn{-webkit-user-select:text;user-select:text}

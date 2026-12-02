@@ -93,26 +93,36 @@
   /* buttons, gestures, keys, wheel */
   const stop = e => e.stopPropagation();
   ['prev','next','learnbtn','play','fsbtn','learnclose'].forEach(id => ['pointerdown','pointerup'].forEach(ev => $(id).addEventListener(ev, stop)));
-  $('next').onclick = () => go(i + 1); $('prev').onclick = () => go(i - 1); $('play').onclick = toggle;
+  $('next').onclick = () => go(i + 1); $('prev').onclick = () => back(); $('play').onclick = toggle;
   let sx = 0, sy = 0, st = 0, down = false;
-  reel.addEventListener('pointerdown', e => { sx = e.clientX; sy = e.clientY; st = performance.now(); down = true; });
+  /* story style: tap right = next, tap left = restart (or back when already at the start), swipe up = Learn more,
+     swipe down = leave full screen, press and hold = pause */
+  let holdT = 0, holding = false;
+  const back = () => { if (t > 1.2 && i >= 0) { t = 0; lineIdx = -1; said = false; held = false; playing = true; sync(); } else go(i - 1); };
+  const inFs = () => document.fullscreenElement || document.webkitFullscreenElement;
+  reel.addEventListener('pointerdown', e => { sx = e.clientX; sy = e.clientY; st = performance.now(); down = true;
+    clearTimeout(holdT); if (!panel && playing) holdT = setTimeout(() => { holding = true; playing = false; sync(); }, 350); });
+  reel.addEventListener('pointermove', e => { if (down && (Math.abs(e.clientX - sx) > 10 || Math.abs(e.clientY - sy) > 10)) clearTimeout(holdT); });
+  reel.addEventListener('pointercancel', () => { clearTimeout(holdT); down = false; if (holding) { holding = false; playing = true; sync(); } });
   reel.addEventListener('pointerup', e => {
-    if (!down) return; down = false;
+    if (!down) return; down = false; clearTimeout(holdT);
+    if (holding) { holding = false; playing = true; sync(); return; }
     const dx = e.clientX - sx, dy = e.clientY - sy, ax = Math.abs(dx), ay = Math.abs(dy);
-    if (panel === 'learn') { if (dx > 60 && ax > ay * 1.3) show(null); return; }
+    if (panel === 'learn') { if ((dx > 60 && ax > ay * 1.3) || (dy > 70 && ay > ax * 1.3 && $('learn').scrollTop <= 0)) show(null); return; }
     if (panel) return;
-    if (ay > 50 && ay > ax * 1.2) go(i + (dy < 0 ? 1 : -1));
-    else if (dx < -50 && ax > ay * 1.2) show('learn');
-    else if (ax < 8 && ay < 8 && performance.now() - st < 400 && !e.target.closest('.top') && !e.target.closest('a')) toggle();
+    if (ay > 50 && ay > ax * 1.2) { if (dy < 0) show('learn'); else if (inFs()) fullscreen(); }
+    else if (ax < 10 && ay < 10 && !e.target.closest('.top') && !e.target.closest('a')) {
+      const r = reel.getBoundingClientRect(); if (e.clientX - r.left > r.width * 0.36) go(i + 1); else back();
+    }
   });
   let wheelLock = 0;
   reel.addEventListener('wheel', e => { if (panel) return; e.preventDefault(); const now = performance.now(); if (now < wheelLock || Math.abs(e.deltaY) < 20) return; wheelLock = now + 700; go(i + (e.deltaY > 0 ? 1 : -1)); }, { passive: false });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') return show(null);
-    if (panel) { if (e.key === 'ArrowLeft') show(null); return; }
-    if (e.key === 'ArrowDown' || e.key === 'PageDown') go(i + 1);
-    else if (e.key === 'ArrowUp' || e.key === 'PageUp') go(i - 1);
-    else if (e.key === 'ArrowRight') show('learn');
+    if (panel) { if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') show(null); return; }
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') go(i + 1);
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') back();
+    else if (e.key === 'ArrowUp') show('learn');
     else if (e.key === ' ') { e.preventDefault(); toggle(); }
     else if (e.key === 'f' || e.key === 'F') fullscreen();
   });
@@ -157,11 +167,26 @@
 
   /* first visit tutorial */
   (function(){
-    let seen = false; try { seen = localStorage.getItem('wsp-tut') === '1'; } catch (e) {}
+    let seen = false; try { seen = localStorage.getItem('wsp-tut2') === '1'; } catch (e) {}
     if (seen || /[?&]notut/.test(location.search)) return;
     const el = $('tut'); el.hidden = false; panel = 'tut';
+    const fine = window.matchMedia && matchMedia('(hover:hover) and (pointer:fine)').matches, act = fine ? 'Click' : 'Tap';
+    const TIPS = [
+      ['right', 'M4 12h15M13 6l6 6-6 6', '<b>' + act + ' the right side</b> to go to the next slide'],
+      ['left', 'M20 12H5M11 6l-6 6 6 6', '<b>' + act + ' the left side</b> to replay the slide or go back'],
+      ['up', 'M12 20V5M6 11l6-6 6 6', fine ? '<b>Learn more</b> opens the detail behind each slide' : '<b>Swipe up</b> to learn more about a slide']
+    ];
+    let n = 0;
+    const draw = () => { const c = TIPS[n]; el.dataset.tip = c[0]; $('tutico').innerHTML = '<svg viewBox="0 0 24 24"><path d="' + c[1] + '"/></svg>'; $('tuttext').innerHTML = c[2];
+      [...$('tutdots').children].forEach((d, k) => d.classList.toggle('on', k === n)); const g = el.querySelector('.glass'); g.classList.remove('in'); void g.offsetWidth; g.classList.add('in'); };
+    draw();
     ['pointerdown','pointerup','wheel'].forEach(ev => el.addEventListener(ev, e => e.stopPropagation()));
-    $('tutok').onclick = () => { try { localStorage.setItem('wsp-tut', '1'); } catch (e) {} autoFs(); el.classList.add('out'); setTimeout(() => { el.hidden = true; }, 350); panel = null; t = 0; lineIdx = -1; playing = true; sync(); };
+    $('tutok').onclick = () => {
+      if (n === 0) autoFs();
+      if (++n < TIPS.length) return draw();
+      try { localStorage.setItem('wsp-tut2', '1'); } catch (e) {}
+      el.classList.add('out'); setTimeout(() => { el.hidden = true; }, 350); panel = null; t = 0; lineIdx = -1; playing = true; sync();
+    };
   })();
 
   window.__seek = (k, tt) => { go(k); t = tt; playing = false; sync(); };
