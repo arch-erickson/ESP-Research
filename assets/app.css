@@ -206,3 +206,5 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 @media (pointer:coarse){ .rail #prev,.rail #next{display:none} }
 .reel{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .learn{-webkit-user-select:text;user-select:text}
+
+.stage video.vid{object-fit:cover;object-position:50% 50%;background:#fff;transform:none!important}

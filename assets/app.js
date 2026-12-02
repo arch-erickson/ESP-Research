@@ -20,7 +20,17 @@
     scene = null; i = k; t = 0; held = false; said = false; lineIdx = -1; playing = true;
     const s = S[i];
     stage.innerHTML = '';
-    if (SC[s.id]) { const el = document.createElement('div'); el.className = 'scene'; stage.appendChild(el); scene = SC[s.id](el, { step: s, hold(){ held = true; }, setSlider(v){ if (held || !s.slider) return; $('slider').value = Math.round(v * 100); sliderOut(true); }, say(name, text){ held = true; said = true; const l = $('line'); l.innerHTML = ''; const b = document.createElement('b'); b.textContent = name + '. '; l.appendChild(b); l.appendChild(document.createTextNode(text)); } }) || {}; }
+    if (window.VIDEOS && window.VIDEOS[s.id]) {
+      /* prerendered animation: lighter than live 3D on phones; the clock of the player drives it */
+      const v = document.createElement('video'); v.className = 'still on vid'; v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.setAttribute('muted', ''); v.preload = 'auto';
+      v.poster = 'assets/stills/' + pad(i + 1) + '-' + s.id + '.webp'; v.src = 'assets/video/' + pad(i + 1) + '-' + s.id + '.mp4'; stage.appendChild(v);
+      scene = { update(tt){ const want = playing && !panel && tt < (v.duration || 1e9) - 0.05;
+          if (want && v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => {}); } else if (!want && !v.paused) v.pause();
+          if (v.readyState > 0 && Math.abs(v.currentTime - tt) > 0.35) v.currentTime = Math.min(tt, (v.duration || tt) - 0.02); },
+        destroy(){ v.pause(); v.removeAttribute('src'); v.load(); } };
+      const nx = S[i + 1]; if (nx && window.VIDEOS[nx.id]) { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'video'; l.href = 'assets/video/' + pad(i + 2) + '-' + nx.id + '.mp4'; document.head.appendChild(l); }
+    }
+    else if (SC[s.id]) { const el = document.createElement('div'); el.className = 'scene'; stage.appendChild(el); scene = SC[s.id](el, { step: s, hold(){ held = true; }, setSlider(v){ if (held || !s.slider) return; $('slider').value = Math.round(v * 100); sliderOut(true); }, say(name, text){ held = true; said = true; const l = $('line'); l.innerHTML = ''; const b = document.createElement('b'); b.textContent = name + '. '; l.appendChild(b); l.appendChild(document.createTextNode(text)); } }) || {}; }
     else {
       const note = document.createElement('div'); note.className = 'note';
       note.innerHTML = '<small>Animation ' + pad(i + 1) + ' · planned</small><p></p>'; note.lastChild.textContent = s.visual; stage.appendChild(note);
@@ -30,7 +40,7 @@
       scene = { update(tt, d){ im.style.transform = 'scale(' + (1 + 0.05 * tt / d).toFixed(4) + ')'; } };
     }
     reel.classList.toggle('bare', !!s.bare);
-    reel.classList.toggle('dark', !!s.dark && !SC[s.id]);
+    reel.classList.toggle('dark', !!s.dark && !SC[s.id] && !(window.VIDEOS && window.VIDEOS[s.id]));
     $('chap').textContent = s.chapter;
     $('title').textContent = s.title; $('title').hidden = !!s.notitle;
     $('line').textContent = ''; 

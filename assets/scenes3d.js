@@ -124,7 +124,7 @@
             if (s.x > 0.0 && s.x < 1.0 && s.y > 0.0 && s.y < 1.0 && s.z < 1.0) { float bias = 0.0016 + 0.004 * (1.0 - nl), acc = 0.0;
               for (int i = 0; i < 4; i++) { vec2 o = vec2(i == 0 || i == 3 ? -0.8 : 0.8, i < 2 ? -0.8 : 0.8) / 1024.0; acc += step(s.z - bias, unpackRGBAToDepth(texture2D(tShadow, s.xy + o))); } sh = acc * 0.25; } }
           float lit = smoothstep(0.0, 0.35, nl) * sh;
-          c = uFill * mix(vec3(1.0 - uRealK, 1.0 - 0.86 * uRealK, 1.0 - 0.66 * uRealK), vec3(1.0), lit);
+          c = uFill * mix(vec3(1.0 - uRealK), vec3(1.0), lit);   /* neutral grey shade */
           vec2 fp = vec2(vWP.x + vWP.z, vWP.y); float fpx = max(length(vec2(dFdx(fp.x), dFdy(fp.x))), length(vec2(dFdx(fp.y), dFdy(fp.y)))); float fine = 1.0 - smoothstep(1.0, 3.5, fpx);
           if (uSurf > 0.5 && uSurf < 1.5) {          // PV glass: sky reflection with fresnel, sun glint, a soft diagonal sheen
             float F = pow(1.0 - max(dot(n, v), 0.0), 3.0); vec3 r = reflect(-v, n); vec3 env = mix(vec3(0.95, 0.97, 1.0), vec3(0.58, 0.72, 0.9), clamp(r.y * 0.5 + 0.5, 0.0, 1.0));
@@ -1074,8 +1074,8 @@ if (typeof module !== 'undefined') module.exports = SCN;
   const ls = LineStyle.create(renderer);
 
   // poster base (ink, white, pastel blue = connections, pastel yellow = kit meets building) plus the restrained "lively" tints the client allowed
-  const PAL = { ink: 0x181a1e, blue: 0x7d9bb8, blueSoft: 0xe3ebf3, yellow: 0xe8d98f, yellowSoft: 0xf6f0d4, white: 0xffffff, paper: 0xfbfbfa, grey: 0xf1f2f3,
-    brick: 0xecd9cc, brickCut: 0xf3e6dc, mortar: 0xf6efe9, stone: 0xf1eee8, wood: 0xeddcc2, frame: 0xfafaf8, plaster: 0xf7f5f1, metal: 0xe3e6e9, glass: 0xdde9f1,
+  const PAL = { ink: 0x181a1e, blue: 0x7d9bb8, blueSoft: 0xe3ebf3, yellow: 0xe8d98f, yellowSoft: 0xf6f0d4, white: 0xffffff, paper: 0xffffff, grey: 0xf1f2f3,
+    brick: 0xffffff, brickCut: 0xffffff, mortar: 0xffffff, stone: 0xfbfbfb, wood: 0xffffff, frame: 0xffffff, plaster: 0xffffff, metal: 0xe3e6e9, glass: 0xdde9f1,
     cell: 0x34557d, cellGap: 0xdfe8f1, leaf: 0x9dba92, leafDark: 0x7fa277, soil: 0xcdbfae, sun: 0xf2b84b, sunSoft: 0xfbe6b4, shade: 0xfbf3dc };
   const CSS = { ink: '#181a1e', blue: '#7d9bb8', blueSoft: '#e3ebf3', yellow: '#e8d98f', yellowSoft: '#f6f0d4', grey: '#8b9097', sun: '#f2b84b', sunSoft: '#fbe6b4', cell: '#34557d' };
   const M = (x, y, z) => new T.Vector3(x, z, -y);              // model -> three world
@@ -1111,7 +1111,7 @@ if (typeof module !== 'undefined') module.exports = SCN;
 
   const COVERS = new Set(['hood', 'sleeve', 'backcover', 'cablesleeve']);     // exterior covers: always hidden
   const TRAY = new Set(['tray', 'skirt', 'lid', 'qipad', 'joystick', 'planter', 'battmod', 'face', 'actuator', 'pushbar2']);
-  const BFILL = { brick: PAL.brick, mortar: PAL.mortar, stone: PAL.stone, stoneb: 0xe9e5dd, metal: PAL.metal, fe: 0xf4f5f6, frame: PAL.frame, walk: 0xf3f3f1, nbl: 0xf3e9e2, nbr: 0xf7f6f3, wood: PAL.wood, plaster: PAL.plaster, dark: 0xe4e6e8 };
+  const BFILL = { brick: PAL.brick, mortar: PAL.mortar, stone: PAL.stone, stoneb: 0xfafafa, metal: PAL.metal, fe: 0xf4f5f6, frame: PAL.frame, walk: 0xececec, nbl: 0xffffff, nbr: 0xffffff, wood: PAL.wood, plaster: PAL.plaster, dark: 0xe4e6e8 };
   const CAPFILL = { brick: PAL.brickCut, stone: PAL.stone, wood: PAL.wood, plaster: PAL.plaster, frame: PAL.frame };
   const HATCH = { brick: 1, stone: 2, wood: 3, plaster: 4 };
   const cutPlane = new T.Plane(new T.Vector3(-1, 0, 0), 0.01);
@@ -1131,9 +1131,9 @@ if (typeof module !== 'undefined') module.exports = SCN;
     add(-95, 0, Z0, -100, { hatch: 1, fill: PAL.brickCut }, true);
     add(-120, -95, Z0, -100, { hatch: 0, fill: 0xffffff }, true);
     add(-158, -120, Z0, -100, { hatch: 5, fill: 0xfafafa }, true);
-    add(-310, -158, Z0, -100, { hatch: 6, fill: 0xfffdf7, hbox: [-310, 0, -158, 0] }, true);
+    add(-310, -158, Z0, -100, { hatch: 6, fill: 0xffffff, hbox: [-310, 0, -158, 0] }, true);
     add(-330, -310, Z0, -25, { hatch: 4, fill: 0xfbfbfa }, true);
-    add(-150, 50, -100, 0, { hatch: 2, fill: 0xeeede9 });                                   // stone sill
+    add(-150, 50, -100, 0, { hatch: 2, fill: 0xf7f7f7 });                                   // stone sill
     add(-310, -150, -100, -25, { hatch: 7, fill: PAL.wood, hbox: [-310, -100, -150, -25] }); // blocking under the stool
     add(-362, -150, -25, 0, { hatch: 3, fill: PAL.wood });                                  // wood stool
     add(-344, -330, -120, -25, { hatch: 3, fill: PAL.wood });                               // apron
@@ -1160,12 +1160,12 @@ if (typeof module !== 'undefined') module.exports = SCN;
         if (o.building === false) return null;
         if (k === 'g_glass') return o.glass ? { lc: 1, fill: PAL.glass, tone: 0, key: 'glass', clip } : null;
         const pk = k.replace(/^b_/, ''); if (o.bldHide && o.bldHide.has(pk)) return null;
-        return { lc: 1, surf: (pk === 'brick' || pk === 'mortar') ? 2 : SURF3.has(pk) ? 3 : 0, fill: BFILL[pk] === undefined ? 0xffffff : BFILL[pk], tone: 0.04, clip, offset: pk === 'mortar' ? 5 : pk === 'plaster' ? 0 : undefined };
+        return { lc: 1, surf: 0, fill: BFILL[pk] === undefined ? 0xffffff : BFILL[pk], tone: 0.04, clip, offset: pk === 'mortar' ? 5 : pk === 'plaster' ? 0 : undefined };
       }
       if (COVERS.has(part)) return null;
       if (o.hide && (typeof o.hide === 'function' ? o.hide(part, m, k) : o.hide.has(part))) return null;
       if (o.only && !o.only.has(part)) return null;
-      const c = { lc: 0, fill: 0xffffff, tone: 0.1, surf: TRAY.has(part) ? 5 : 4 }; if (o.kitBox) c.clip = kitClip; if (part === 'skirt') c.offset = 4; if (part === 'face' && k === 'glow') return null;
+      const c = { lc: 0, fill: TRAY.has(part) ? 0xf6f6f5 : 0xe9ecef, tone: 0.1, surf: TRAY.has(part) ? 5 : 4 };   /* subtle true material colours: steel and aluminium pale grey, tray plastic off white */ if (o.kitBox) c.clip = kitClip; if (part === 'skirt') c.offset = 4; if (part === 'face' && k === 'glow') return null;
       if (part === 'panel' && k === 'cell') { c.fill = PAL.cell; c.key = 'pvface'; c.lc = 2; c.tone = 0; c.offset = -1; c.surf = 1; }
       else if (part === 'pvglass2') { c.fill = PAL.cellGap; c.key = 'pvface'; c.tone = 0; c.surf = 1; }
       else if (k === 'cable') { c.lc = 2; }
@@ -1293,7 +1293,7 @@ window.INTERIOR = (function () {
   const FLOOR = -820;   // finished floor below the stool (assumed 32 in sill height; the building asset has no interior floor)
   function draw(o) {
     const k = K, T = k.T, cam = o.cam;
-    { const f = new T.Mesh(new T.BoxGeometry(2100, 30, 700), new T.MeshBasicMaterial()); f.position.copy(k.M(0, -331 - 350, FLOOR - 15)); f.userData = { own: true, extra: () => ({ fill: k.PAL.wood, lc: 0, tone: 0.06, surf: 3 }) }; k.addExtra(f, k.scene); }
+    { const f = new T.Mesh(new T.BoxGeometry(2100, 30, 700), new T.MeshBasicMaterial()); f.position.copy(k.M(0, -331 - 350, FLOOR - 15)); f.userData = { own: true, extra: () => ({ fill: 0xececec, lc: 0, tone: 0.06 }) }; k.addExtra(f, k.scene); }
     const box = o.box || { x0: -1050, x1: 1050, z0: FLOOR, z1: 2250, y0: -331 };
     const ext = (m) => k.inRotor(m) || EXT.has(m.userData.part);
     const mine = (m) => m.userData.extra || m.userData.glyph;
@@ -1350,7 +1350,7 @@ SCENES['01-intro'] = function (arg) {
   const k = K; k.tilt(64);
   const cam = k.ortho({ tgt: [2170, 0, 0], dir: [0, 1, 0], s: k.lerp(0.098, 0.16, k.ez(0.4, 9.2)), at: [540, 800] });
   k.ls.begin();
-  k.ls.layer(k.scene, cam, { ...(arg.ns ? { real: true } : k.real([2170, 0, 0], 9000)), classify: k.classifier({ glass: true, hide: new Set(['pvcable']) }), rCtx: 0.6, ctxAlpha: 0.5, weight: 0.8 });
+  k.ls.layer(k.scene, cam, { ...(arg.ns ? { real: true } : k.real([2170, 0, 0], 9000)), classify: k.classifier({ bldBox: { z0: -3700 }, glass: true, hide: new Set(['pvcable']) }), rCtx: 0.6, ctxAlpha: 0.5, weight: 0.8 });
   return {};
 };
 
@@ -1395,7 +1395,7 @@ SCENES['03-facades'] = function (arg) {
     if (u.pvFace) return { surf: 1, fill: ghost ? k.PAL.blueSoft : k.PAL.cell, key: 'pv' + u.node, lc: 2, tone: 0, offset: -1 };
     if (u.panel) return { fill: 0xe9ecef, surf: 4, key: 'pv' + u.node };
     const nm = (u.comp + ' ' + (u.node || '')).toLowerCase();   // very soft colour coding per material
-    if (/glass|glaz|window/.test(nm)) return { fill: 0xdfeaf2 }; if (/slab|concrete|floor|wall|base|roof/.test(nm)) return { fill: 0xeceae5, surf: 3 }; if (/mullion|transom/.test(nm)) return { fill: 0xe9e3d8 };
+    if (/glass|glaz|window/.test(nm)) return { fill: 0xdfeaf2 }; if (/slab|concrete|floor|wall|base|roof/.test(nm)) return { fill: 0xececec }; if (/mullion|transom/.test(nm)) return { fill: 0xe4e4e4 };
     return { fill: 0xe6eaee, surf: 4 }; };   // steel frame and hardware
   const ghosts = []; if (arg.ghost) G.children.filter((c) => c.userData.pivot).forEach((p) => { const c = p.clone(true); c.userData = { pivot: true, ghost: true }; c.rotation.x = p.rotation.x + (arg.dg === undefined ? 0.45 : arg.dg); G.add(c); ghosts.push(c); });
   const cam = k.ortho({ world: true, tgt: [0.19, 0.85, 0], dir: [0.72, 0.42, 1], s: 345, at: [530, 800], dist: 30, near: 0.5, far: 80 });
@@ -1442,7 +1442,7 @@ SCENES['07-sun'] = function (arg) {
   const cam = k.ortho({ tgt: [0, 150, -150], dir: [1, 0, 0], s: 0.74, at: [455, 880] });
   const ghosts = (arg.ghost ? [20, 43, 64] : []).filter((a) => a !== b).map((a) => { const g = k.rotorGhost(a); g.userData.ghost = true; return g; });
   const inGhost = (o) => { let q = o; while (q) { if (q.userData.ghost) return true; q = q.parent; } return false; };
-  const base = k.classifier({ cutX: 0, secZ0: -3400, bldBox: { z0: -3400 }, hide: new Set(['pvcable']) });
+  const base = k.classifier({ cutX: 0, secZ0: -850, bldBox: { z0: -850 }, hide: new Set(['pvcable']) });
   SCENES.sunGlyphs(cam, bf);
   k.ls.begin();
   if (arg.ghost) k.ls.layer(k.scene, cam, { classify: (o) => (inGhost(o) ? base(o) : null), weight: 0.62, inkAlpha: 0.5, fillAlpha: 0.85, shadow: 0 });
