@@ -1,133 +1,170 @@
-/* Wind-Sill PV walkthrough player.
-   Each step in STEPS (steps.js) has: chapter, title, dur (s), cues [[t, text]], scene(svg, K) -> update(t).
-   The player runs one step at a time; the visitor taps Next to go on. */
+/* Wind-Sill PV · reel player.
+   One step per screen. A step plays for step.dur seconds, then the next one starts.
+   Swipe up / down = next / previous. Swipe left = Learn more. Tap = pause.
+   A step shows assets/stills/NN-id.webp until a live scene is registered for it:
+     window.SCENES[id] = (el, api) => ({ update(t, dur), slider(v01), destroy() })   // all optional */
 (function(){
   const $ = id => document.getElementById(id);
-  const app = $('app'), stage = $('stage'), player = $('player');
-  const S = window.STEPS;
-  let i = 0, t = 0, playing = true, last = 0, update = null, ended = false, raf = 0;
+  const S = window.STEPS, SC = window.SCENES = window.SCENES || {};
+  const reel = $('reel'), stage = $('stage'), bars = $('bars');
+  let said = false, i = 0, t = 0, playing = true, held = false, last = 0, raf = 0, scene = null, lineIdx = -1, panel = null;
+  const pad = n => String(n).padStart(2, '0');
+  const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const TILT = [64,54,43,31,21,20,21,27,38,50,62,64];
 
-  // ---------- tabs ----------
-  document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
-  function showTab(name){
-    document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name));
-    document.querySelectorAll('.tab').forEach(s => { const on = s.id === 'tab-' + name; s.classList.toggle('on', on); s.hidden = !on; });
-    if (name === 'walk') { playing = true; tick0(); } else { playing = false; }
-    syncPlay();
-  }
+  S.forEach(s => { const b = document.createElement('i'); b.appendChild(document.createElement('b')); bars.appendChild(b); });
 
-  // ---------- progress bars + index ----------
-  const bars = $('bars');
-  S.forEach((s, k) => { const b = document.createElement('i'); b.appendChild(document.createElement('b')); b.title = s.title; bars.appendChild(b); });
-  bars.addEventListener('click', e => {
-    const r = bars.getBoundingClientRect(); go(Math.floor((e.clientX - r.left) / r.width * S.length));
-  });
-  const list = $('indexlist'); let lastCh = null;
-  S.forEach((s, k) => {
-    if (s.chapter !== lastCh) { const c = document.createElement('li'); c.className = 'ch'; c.textContent = s.chapter; list.appendChild(c); lastCh = s.chapter; }
-    const li = document.createElement('li'), b = document.createElement('button');
-    b.innerHTML = '<span>' + (k + 1) + '</span>' + s.title; b.onclick = () => { closeIndex(); go(k); };
-    li.appendChild(b); list.appendChild(li);
-  });
-  $('stepsbtn').onclick = () => { $('index').hidden = false; list.querySelectorAll('button').forEach((b, k) => b.classList.toggle('cur', k === i)); };
-  $('closeindex').onclick = closeIndex;
-  function closeIndex(){ $('index').hidden = true; }
-
-  // ---------- step loading ----------
-  function go(k, fromHash){
+  function go(k, keepHash){
     k = Math.max(0, Math.min(S.length - 1, k));
-    i = k; t = 0; ended = false;
-    while (stage.firstChild) stage.removeChild(stage.firstChild);
+    if (scene && scene.destroy) scene.destroy();
+    scene = null; i = k; t = 0; held = false; said = false; lineIdx = -1; playing = true;
     const s = S[i];
-    update = s.scene(stage, window.K) || (() => {});
-    $('chap').innerHTML = '<b>' + String(i + 1).padStart(2, '0') + '</b> · ' + s.chapter;
-    $('title').textContent = s.title;
-    const cues = $('cues'); cues.innerHTML = '';
-    s.cues.forEach(c => { const li = document.createElement('li'); li.textContent = c[1]; li.className = 'later'; cues.appendChild(li); });
-    $('count').textContent = (i + 1) + ' / ' + S.length;
-    $('back').disabled = i === 0;
-    $('next').disabled = i === S.length - 1;
-    $('next').classList.remove('ready');
-    bars.querySelectorAll('i').forEach((b, k2) => { b.classList.toggle('done', k2 < i); b.firstChild.style.width = '0'; });
-    if (!fromHash) history.replaceState(null, '', '#' + (i + 1));
-    playing = true; syncPlay(); update(0); renderCues(); tick0();
-    // warm the next step's images
-    const n = S[i + 1]; if (n && n.pre) n.pre.forEach(src => { const im = new Image(); im.src = window.K.src(src); });
-  }
-
-  function renderCues(){
-    const s = S[i], lis = $('cues').children; let cur = -1;
-    s.cues.forEach((c, k) => { if (t >= c[0]) cur = k; });
-    for (let k = 0; k < lis.length; k++) lis[k].className = k < cur ? 'seen' : (k === cur ? 'now' : 'later');
-    const b = bars.children[i]; if (b) b.firstChild.style.width = Math.min(100, t / s.dur * 100) + '%';
-  }
-
-  // ---------- clock ----------
-  function tick0(){ cancelAnimationFrame(raf); last = performance.now(); raf = requestAnimationFrame(tick); }
-  function tick(now){
-    const dt = Math.min(0.1, (now - last) / 1000); last = now;
-    if (playing && !ended) {
-      t += dt;
-      if (t >= S[i].dur) { t = S[i].dur; ended = true; $('next').classList.add('ready'); playing = false; syncPlay(true); }
-      update(t); renderCues();
+    stage.innerHTML = '';
+    if (SC[s.id]) { const el = document.createElement('div'); el.className = 'scene'; stage.appendChild(el); scene = SC[s.id](el, { step: s, hold(){ held = true; }, say(name, text){ held = true; said = true; const l = $('line'); l.innerHTML = ''; const b = document.createElement('b'); b.textContent = name + '. '; l.appendChild(b); l.appendChild(document.createTextNode(text)); } }) || {}; }
+    else {
+      const note = document.createElement('div'); note.className = 'note';
+      note.innerHTML = '<small>Animation ' + pad(i + 1) + ' · planned</small><p></p>'; note.lastChild.textContent = s.visual; stage.appendChild(note);
+      const im = new Image(); im.className = 'still'; im.alt = ''; im.draggable = false;
+      im.onload = () => im.classList.add('on'); im.onerror = () => note.classList.add('on');
+      im.src = 'assets/stills/' + pad(i + 1) + '-' + s.id + '.webp'; stage.appendChild(im);
+      scene = { update(tt, d){ im.style.transform = 'scale(' + (1 + 0.05 * tt / d).toFixed(4) + ')'; } };
     }
-    raf = requestAnimationFrame(tick);
-  }
-  function syncPlay(atEnd){
-    player.classList.toggle('paused', !playing && !ended);
-    $('playicon').setAttribute('d', playing ? 'M8 5v14M16 5v14' : (ended ? 'M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4' : 'M7 4l13 8-13 8z'));
-    $('play').setAttribute('aria-label', playing ? 'Pause' : (ended ? 'Replay step' : 'Play'));
-  }
-  function toggle(){
-    if (ended) { t = 0; ended = false; playing = true; $('next').classList.remove('ready'); }
-    else playing = !playing;
-    syncPlay(); tick0();
+    reel.classList.toggle('bare', !!s.bare);
+    reel.classList.toggle('dark', !!s.dark && !SC[s.id]);
+    $('chap').textContent = s.chapter;
+    $('title').textContent = s.title; $('title').hidden = !!s.notitle;
+    $('line').textContent = ''; 
+    const sw = $('sliderwrap'); sw.hidden = !s.slider;
+    if (s.slider) { $('sliderlabel').textContent = s.slider; $('slider').value = s.slider === 'Month' ? 45 : 0; sliderOut(); }
+    $('prev').disabled = i === 0; $('next').disabled = i === S.length - 1;
+    [...bars.children].forEach((b, k2) => { b.classList.toggle('done', k2 < i); b.firstChild.style.width = '0'; });
+    if (!keepHash) history.replaceState(null, '', '#' + (i + 1));
+    const n = S[i + 1]; if (n && !SC[n.id]) { const p = new Image(); p.src = 'assets/stills/' + pad(i + 2) + '-' + n.id + '.webp'; }
+    fillLearn(); sync(); frame(0); start();
   }
 
-  // ---------- inputs ----------
-  $('next').onclick = () => go(i + 1);
-  $('back').onclick = () => go(i - 1);
-  $('play').onclick = toggle;
-  let sx = 0, sy = 0, st = 0;
-  stage.addEventListener('pointerdown', e => { sx = e.clientX; sy = e.clientY; st = performance.now(); });
-  stage.addEventListener('pointerup', e => {
-    const dx = e.clientX - sx, dy = e.clientY - sy;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go(i + (dx < 0 ? 1 : -1));
-    else if (Math.abs(dx) < 8 && Math.abs(dy) < 8 && performance.now() - st < 400) toggle();
+  function sliderOut(){
+    const s = S[i], v = +$('slider').value / 100; let o = '';
+    if (s.slider === 'Month') { const m = Math.min(11, Math.floor(v * 12)); o = MONTHS[m] + ' · ' + TILT[m] + '°'; }
+    else if (s.slider === 'Tilt') o = Math.round(20 + 44 * v) + '°';
+    else o = Math.round(v * 100) + '%';
+    $('sliderout').textContent = o;
+    if (scene && scene.slider) scene.slider(v);
+  }
+  $('slider').addEventListener('input', () => { held = true; sliderOut(); });
+  ['pointerdown','pointerup','touchstart','wheel'].forEach(ev => $('sliderwrap').addEventListener(ev, e => e.stopPropagation(), { passive: true }));
+
+  function frame(dt){
+    const s = S[i];
+    if (playing && !panel) t = Math.min(s.dur, t + dt);
+    if (scene && scene.update) scene.update(t, s.dur);
+    bars.children[i].firstChild.style.width = (t / s.dur * 100) + '%';
+    const k = Math.min(s.lines.length - 1, Math.floor(t / s.dur * s.lines.length));
+    if (k !== lineIdx && !said) { lineIdx = k; const el = $('line'); el.classList.add('out'); setTimeout(() => { el.textContent = s.lines[k]; el.classList.remove('out'); }, lineIdx === 0 && t < .1 ? 0 : 300); }
+    if (t >= s.dur && playing && !held && !panel) { if (i < S.length - 1) go(i + 1); else { playing = false; sync(); } }
+  }
+  function tick(now){ const dt = Math.min(.1, (now - last) / 1000); last = now; frame(dt); raf = requestAnimationFrame(tick); }
+  function start(){ cancelAnimationFrame(raf); last = performance.now(); raf = requestAnimationFrame(tick); }
+  function sync(){
+    $('playicon').setAttribute('d', playing ? 'M8 5v14M16 5v14' : 'M7 4l13 8-13 8z');
+    $('playlabel').textContent = playing ? 'Pause' : 'Play'; $('play').setAttribute('aria-label', playing ? 'Pause' : 'Play');
+  }
+  function toggle(){ if (!playing && t >= S[i].dur) { t = 0; lineIdx = -1; } playing = !playing; held = false; sync(); }
+
+  /* learn more */
+  function fillLearn(){
+    const s = S[i];
+    $('lchap').textContent = s.chapter; $('ltitle').textContent = s.title;
+    $('lbody').innerHTML = ''; s.learn.text.forEach(p => { const e = document.createElement('p'); e.textContent = p; $('lbody').appendChild(e); });
+    const c = $('lcite'); c.innerHTML = '';
+    if (s.learn.cite.length) { const h = document.createElement('h3'); h.textContent = 'Works cited'; c.appendChild(h); const ol = document.createElement('ol'); s.learn.cite.forEach(x => { const li = document.createElement('li'); li.textContent = x; ol.appendChild(li); }); c.appendChild(ol); }
+  }
+  function show(name){
+    panel = name;
+    $('learn').classList.toggle('on', name === 'learn'); $('learn').setAttribute('aria-hidden', name !== 'learn');
+    $('posterview').classList.toggle('on', name === 'poster'); $('posterview').setAttribute('aria-hidden', name !== 'poster');
+    $('rail').style.display = name ? 'none' : '';
+    document.querySelectorAll('.tabs button[data-tab]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.tab === 'poster') === (name === 'poster')));
+    if (name === 'learn') $('learn').scrollTop = 0;
+  }
+  $('learnbtn').onclick = () => show('learn'); $('learnclose').onclick = () => show(null);
+  document.querySelectorAll('.tabs button[data-tab]').forEach(b => b.onclick = e => { e.stopPropagation(); show(b.dataset.tab === 'poster' ? 'poster' : null); });
+
+  /* buttons, gestures, keys, wheel */
+  const stop = e => e.stopPropagation();
+  ['prev','next','learnbtn','play','fsbtn','learnclose'].forEach(id => ['pointerdown','pointerup'].forEach(ev => $(id).addEventListener(ev, stop)));
+  $('next').onclick = () => go(i + 1); $('prev').onclick = () => go(i - 1); $('play').onclick = toggle;
+  let sx = 0, sy = 0, st = 0, down = false;
+  reel.addEventListener('pointerdown', e => { sx = e.clientX; sy = e.clientY; st = performance.now(); down = true; });
+  reel.addEventListener('pointerup', e => {
+    if (!down) return; down = false;
+    const dx = e.clientX - sx, dy = e.clientY - sy, ax = Math.abs(dx), ay = Math.abs(dy);
+    if (panel === 'learn') { if (dx > 60 && ax > ay * 1.3) show(null); return; }
+    if (panel) return;
+    if (ay > 50 && ay > ax * 1.2) go(i + (dy < 0 ? 1 : -1));
+    else if (dx < -50 && ax > ay * 1.2) show('learn');
+    else if (ax < 8 && ay < 8 && performance.now() - st < 400 && !e.target.closest('.top') && !e.target.closest('a')) toggle();
   });
+  let wheelLock = 0;
+  reel.addEventListener('wheel', e => { if (panel) return; e.preventDefault(); const now = performance.now(); if (now < wheelLock || Math.abs(e.deltaY) < 20) return; wheelLock = now + 700; go(i + (e.deltaY > 0 ? 1 : -1)); }, { passive: false });
   document.addEventListener('keydown', e => {
-    if (!$('tab-walk').classList.contains('on')) return;
-    if (e.key === 'ArrowRight' || e.key === 'PageDown') go(i + 1);
-    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') go(i - 1);
+    if (e.key === 'Escape') return show(null);
+    if (panel) { if (e.key === 'ArrowLeft') show(null); return; }
+    if (e.key === 'ArrowDown' || e.key === 'PageDown') go(i + 1);
+    else if (e.key === 'ArrowUp' || e.key === 'PageUp') go(i - 1);
+    else if (e.key === 'ArrowRight') show('learn');
     else if (e.key === ' ') { e.preventDefault(); toggle(); }
     else if (e.key === 'f' || e.key === 'F') fullscreen();
-    else if (e.key === 'Escape') closeIndex();
   });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && !ended) { playing = false; syncPlay(); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { playing = false; sync(); } });
 
-  // ---------- full screen ----------
-  // Real Fullscreen API where it exists (Android, desktop, iPad). iPhone Safari has none for pages,
-  // so there we fall back to a "focus" mode that hides the header and gives the stage the screen.
+  /* full screen: real API where available; iPhone Safari has none for pages and is already edge to edge here */
   function fullscreen(){
-    const d = document, el = d.documentElement;
-    const isFs = d.fullscreenElement || d.webkitFullscreenElement;
-    if (isFs) { (d.exitFullscreen || d.webkitExitFullscreen).call(d); return; }
+    const d = document, el = d.documentElement, on = d.fullscreenElement || d.webkitFullscreenElement;
+    if (on) return (d.exitFullscreen || d.webkitExitFullscreen).call(d);
     const req = el.requestFullscreen || el.webkitRequestFullscreen;
-    if (req) { Promise.resolve(req.call(el)).catch(() => app.classList.toggle('fs')); }
-    else app.classList.toggle('fs');
+    if (req) Promise.resolve(req.call(el)).catch(() => {});
   }
-  ['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => {
-    app.classList.toggle('fs', !!(document.fullscreenElement || document.webkitFullscreenElement));
-  }));
   $('fsbtn').onclick = e => { e.stopPropagation(); fullscreen(); };
-  $('fsbtn').addEventListener('pointerup', e => e.stopPropagation());
-  $('fsbtn').addEventListener('pointerdown', e => e.stopPropagation());
+  if (!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)) $('fsbtn').style.display = 'none';
 
-  // test hook: jump to step k at time tt (seconds)
-  window.__seek = (k, tt) => { go(k); t = Math.min(tt, S[i].dur - 0.001); playing = false; syncPlay(); update(t); renderCues(); };
+  /* poster: pinch, double tap or the buttons to zoom; scroll to pan */
+  (function(){
+    const box = $('pz'), inner = $('pzin'); let z = 1, d0 = 0, z0 = 1;
+    function set(nz, cx, cy){
+      nz = Math.max(1, Math.min(10, nz)); const r = box.getBoundingClientRect();
+      cx = cx == null ? r.width / 2 : cx - r.left; cy = cy == null ? r.height / 2 : cy - r.top;
+      const fx = (box.scrollLeft + cx) / (inner.offsetWidth || 1), fy = (box.scrollTop + cy) / (inner.offsetHeight || 1);
+      z = nz; inner.style.width = (z * 100) + '%';
+      box.scrollLeft = fx * inner.offsetWidth - cx; box.scrollTop = fy * inner.offsetHeight - cy;
+    }
+    const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    box.addEventListener('touchstart', e => { if (e.touches.length === 2) { d0 = dist(e.touches); z0 = z; } }, { passive: true });
+    box.addEventListener('touchmove', e => { if (e.touches.length === 2 && d0) { e.preventDefault(); set(z0 * dist(e.touches) / d0, (e.touches[0].clientX + e.touches[1].clientX) / 2, (e.touches[0].clientY + e.touches[1].clientY) / 2); } }, { passive: false });
+    box.addEventListener('touchend', () => { d0 = 0; });
+    box.addEventListener('dblclick', e => set(z > 1.5 ? 1 : 4, e.clientX, e.clientY));
+    box.addEventListener('wheel', e => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); set(z * (e.deltaY < 0 ? 1.15 : 0.87), e.clientX, e.clientY); } e.stopPropagation(); }, { passive: false });
+    $('zin').onclick = () => set(z * 1.6); $('zout').onclick = () => set(z / 1.6);
+    ['pointerdown','pointerup'].forEach(ev => $('posterview').addEventListener(ev, e => e.stopPropagation()));
+  })();
 
-  // ---------- start ----------
+  /* full screen state: no minimise button while full screen */
+  ['fullscreenchange','webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => $('app').classList.toggle('infs', !!(document.fullscreenElement || document.webkitFullscreenElement))));
+  /* phones ask for full screen on the first touch (browsers only allow it from a gesture) */
+  const coarse = window.matchMedia && matchMedia('(pointer:coarse)').matches;
+  function autoFs(){ if (coarse && !(document.fullscreenElement || document.webkitFullscreenElement)) fullscreen(); }
+  if (coarse) document.addEventListener('pointerup', function once(){ document.removeEventListener('pointerup', once, true); autoFs(); }, true);
+
+  /* first visit tutorial */
+  (function(){
+    let seen = false; try { seen = localStorage.getItem('wsp-tut') === '1'; } catch (e) {}
+    if (seen || /[?&]notut/.test(location.search)) return;
+    const el = $('tut'); el.hidden = false; panel = 'tut';
+    ['pointerdown','pointerup','wheel'].forEach(ev => el.addEventListener(ev, e => e.stopPropagation()));
+    $('tutok').onclick = () => { try { localStorage.setItem('wsp-tut', '1'); } catch (e) {} autoFs(); el.classList.add('out'); setTimeout(() => { el.hidden = true; }, 350); panel = null; t = 0; lineIdx = -1; playing = true; sync(); };
+  })();
+
+  window.__seek = (k, tt) => { go(k); t = tt; playing = false; sync(); };
   const h = parseInt((location.hash || '').slice(1), 10);
   go(isFinite(h) ? h - 1 : 0, true);
-  window.addEventListener('hashchange', () => { const k = parseInt(location.hash.slice(1), 10) - 1; if (isFinite(k) && k !== i) go(k, true); });
 })();

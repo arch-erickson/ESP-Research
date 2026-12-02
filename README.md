@@ -5,10 +5,12 @@ Erickson Cabrera (architecture) and Cindi Sosa (structural engineering).
 
 Live: https://arch-erickson.github.io/ESP-Research/
 
-- `index.html` – the site. Tab 1 **Animation**: a 20-step walkthrough of how we arrived at the design; each step is a 10–20 s animation, visitors tap Next. Tab 2 **Poster**: the two printed sheets.
-- `assets/steps.js` – every step (chapter, title, duration, timed captions, and the animation drawn into one SVG). Edit captions here.
-- `assets/app.js` – the player: Next/Back, swipe, pause on tap, progress bars, step index, full screen, `#7` links to step 7.
-- `assets/img/` – drawings exported from the poster and earlier studies (WebP).
+- `index.html` – the site. **Animation**: a full screen, reel style walkthrough of how we arrived at the design (swipe up for next, down for back, left for Learn more; slides also advance by themselves). **Poster**: the two printed sheets with deep zoom.
+- `assets/steps.js` – every step (chapter, title, duration, narration lines, Learn more text and works cited). Edit wording here.
+- `assets/app.js` – the player: gestures, buttons, keys, Learn more panel, poster zoom, first visit tutorial, full screen.
+- `assets/scenes.js` – method diagram (poster icons, tap for notes) and the thank-you slide.
+- `assets/scenes3d.js`, `assets/models/`, `assets/vendor/` – the live 3D animations (three.js) and their model data.
+- `assets/stills/`, `assets/img/` – still images, poster sheets and portraits (WebP).
 - `generating-facades/` – the earlier "Generating Facades" deck (first concept, October 2026).
 - `OUTLINE.md` – the narrative outline.
 
