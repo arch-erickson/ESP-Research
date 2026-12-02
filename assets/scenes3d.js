@@ -17,7 +17,8 @@
     stageEl.innerHTML = '<div id="viewer" style="position:absolute;left:0;top:0;width:1080px;height:1920px"></div><div id="labels" style="display:none"></div><svg id="ov" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" style="position:absolute;left:0;top:0;width:1080px;height:1920px;font-family:Fraunces,serif"></svg>';
     holder.appendChild(stageEl); document.body.appendChild(holder);
     const st = document.getElementById('stage'), w = (st && st.clientWidth) || Math.min(window.innerWidth, 500);
-    window.SILL_NOLOOP = true; window.STILL_DPR = Math.max(0.75, Math.min(2, 1.3 * w * Math.min(window.devicePixelRatio || 1, 2) / 1080));   // drawing buffer = on-screen pixels, device ratio capped at 2
+    window.SILL_NOLOOP = true; const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches; window.S3D_LITE = coarse && !window.S3D_QUALITY;   /* phones: device ratio capped at 1.5, no supersampling, no shadow map pass */
+    window.STILL_DPR = window.S3D_QUALITY ? window.S3D_QUALITY.dpr : Math.max(0.6, Math.min(2, (coarse ? 1.0 : 1.3) * w * Math.min(window.devicePixelRatio || 1, coarse ? 1.5 : 2) / 1080));   // drawing buffer = on-screen pixels, device ratio capped at 2
     ready = (window.THREE ? Promise.resolve() : load(CDN).catch(() => load(base + 'vendor/three.min.js')))
       .then(() => load(base + 'vendor/OrbitControls.js')).then(() => load(base + 'vendor/BufferGeometryUtils.js'))
       .then(() => load(base + 'models/model.bundle.js')).then(() => load(base + 'models/concept1.data.js'))
@@ -295,7 +296,7 @@
       // rendered look (o.real): sun direction in view space; optional shadow map from o.sun = { dir (three world, toward the sun), tgt (three world), size (half extent, scene units) }
       shared.uReal.value = o.real ? 1 : 0; shared.uShOn.value = 0; shared.uRealK.value = o.realK === undefined ? 0.17 : o.realK;
       if (o.real) { const sd = (o.sun && o.sun.dir ? o.sun.dir.clone() : new T.Vector3(-0.45, 0.8, 0.4)).normalize(); shared.uL.value.copy(sd).transformDirection(camera.matrixWorldInverse);
-        if (o.sun && o.sun.tgt) { if (!rtS) rtS = new T.WebGLRenderTarget(1024, 1024, { minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthBuffer: true, stencilBuffer: false });
+        if (o.sun && o.sun.tgt) { if (!rtS) rtS = new T.WebGLRenderTarget((window.S3D_QUALITY && window.S3D_QUALITY.shadow) || 1024, (window.S3D_QUALITY && window.S3D_QUALITY.shadow) || 1024, { minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthBuffer: true, stencilBuffer: false });
           const z = o.sun.size; lcam.left = -z; lcam.right = z; lcam.top = z; lcam.bottom = -z; lcam.near = z * 0.02; lcam.far = z * 4; lcam.position.copy(o.sun.tgt).add(sd.clone().multiplyScalar(z * 2)); lcam.up.set(0, 1, 0); lcam.lookAt(o.sun.tgt); lcam.updateMatrixWorld(true); lcam.updateProjectionMatrix();
           shared.tShadow.value = null; shared.uShOn.value = 0; shared.uMode.value = 3; swapped.forEach((m) => { m.material.uniformsNeedUpdate = true; }); renderer.setClearColor(0xffffff, 1); renderer.setRenderTarget(rtS); renderer.clear(true, true, true); renderer.render(scene, lcam); renderer.setClearColor(0x000000, 0);
           shared.uLightM.value.multiplyMatrices(lcam.projectionMatrix, lcam.matrixWorldInverse); shared.tShadow.value = rtS.texture; shared.uShOn.value = 1; } }
@@ -1264,7 +1265,7 @@ if (typeof module !== 'undefined') module.exports = SCN;
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); const nn = []; for (let i = 0; i < pos.length / 3; i++) nn.push(n.x, n.y, n.z); g.setAttribute('normal', new T.Float32BufferAttribute(nn, 3));
     return addExtra(gmesh(g, fill, { tone: 0, key, ink: true }), scene); }
   // layer options for the rendered (non section) look: one sun direction per scene (model direction toward the sun), shadow map centred on tgt (model mm), half extent size
-  function real(tgt, size, dir, k) { return { real: true, realK: k === undefined ? 0.17 : k, sun: { dir: Mdir(...(dir || [-0.55, 0.9, 1.15])), tgt: M(...tgt), size } }; }
+  function real(tgt, size, dir, k) { if (window.S3D_LITE) return { real: true, realK: k === undefined ? 0.17 : k, sun: { dir: Mdir(...(dir || [-0.55, 0.9, 1.15])) } }; return { real: true, realK: k === undefined ? 0.17 : k, sun: { dir: Mdir(...(dir || [-0.55, 0.9, 1.15])), tgt: M(...tgt), size } }; }
   // numbered tag with a 3D leader: call before glyphLayer; the ring + numeral are text labels in the overlay
   function tag3(cam, n, anchor, pxy, o) { o = o || {}; const op = o.op === undefined ? 1 : o.op; if (op <= 0.004) return; const r = o.r || 31; const a = proj(cam, toW(anchor)); const dx = a[0] - pxy[0], dy = a[1] - pxy[1], L = Math.hypot(dx, dy);
     leader(cam, anchor, [a[0] - dx * op + dx / L * r * op, a[1] - dy * op + dy / L * r * op], { u: 1 }); if (op > 0.6) { const q = (op - 0.6) / 0.4; circle(pxy[0], pxy[1], r, { fill: '#fff', stroke: CSS.ink, w: 2.4, attr: { opacity: q } }); text(pxy[0], pxy[1] + 15, String(n), { size: o.size || 46, anchor: 'middle', halo: 0, op: q }); } }
@@ -1451,6 +1452,7 @@ SCENES['07-sun'] = function (arg) {
   // readouts (text only)
   const H = k.C.H, r = Math.PI / 180, s = cam.userData.spec.s, h = k.proj(cam, [560, H.y, H.z]);
   const at = (a, R) => [h[0] + R * s * Math.cos(a * r), h[1] + R * s * Math.sin(a * r)];
+  { const c = k.proj(cam, SCENES._sunPt), e = k.proj(cam, SCENES._sunR[1]), R = Math.hypot(e[0] - c[0], e[1] - c[1]), o = document.getElementById('ov'), im = document.createElementNS('http://www.w3.org/2000/svg', 'image'); im.setAttribute('href', ((document.querySelector('script[src*="scenes3d"]') || {}).src || 'assets/scenes3d.js').replace(/scenes3d\.js.*$/, '') + 'img/sun.png'); im.setAttribute('x', c[0] - R); im.setAttribute('y', c[1] - R); im.setAttribute('width', 2 * R); im.setAttribute('height', 2 * R); o.appendChild(im); }
   const t = at(bf / 2, 700); k.text(t[0], t[1] + 26, b + '°', { size: 76 });
   if (arg.ghost) [20, 43, 64].filter((a) => a !== b).forEach((a) => { const q = at(a + 3, 690); k.text(q[0], q[1] + 14, a + '°', { size: 42, fill: k.CSS.grey, anchor: 'middle' }); });
   return {};
@@ -1458,11 +1460,12 @@ SCENES['07-sun'] = function (arg) {
 SCENES.sunGlyphs = function (cam, b) {
   const k = K, H = k.C.H, X = 560, s = cam.userData.spec.s, r = Math.PI / 180;
   const n = k.R3(0, 0, 1).sub(k.R3(0, 0, 0));                                  // panel normal, three world
-  const sun = k.R3(X, 300, 66).add(n.clone().multiplyScalar(700));
-  [130, 300, 470].forEach((D) => { const p = k.R3(X, D, 78); const q = p.clone().add(n.clone().multiplyScalar(D === 300 ? 590 : 640)); k.comb([q], [p], 0xfbf1b0, { w: 7, header: false }); });   // poster block arrow, pale yellow
-  // sun in the poster's line icon manner (sheet 1, "sun study"): a plain outlined disc with short ray ticks, flat, no gradient
-  { const T = THREE, nx = new T.Vector3(1, 0, 0); const d = new T.Mesh(new T.CircleGeometry(58, 48), new T.MeshBasicMaterial({ side: T.DoubleSide })); d.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), nx); d.position.copy(sun); d.userData = { own: true, glyph: { fill: 0xfbf1b0, tone: 0, key: 'sun', ink: true } }; k.addExtra(d, k.scene);
-    for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, u = new T.Vector3(0, Math.cos(a), Math.sin(a)); k.rod(sun.clone().add(u.clone().multiplyScalar(76)), sun.clone().add(u.clone().multiplyScalar(104)), 1.5, k.PAL.ink, { tone: 0 }); } }
+  // keep the sun inside the frame and clear of the ray arrows at every tilt
+  const RS = 115, c0 = k.R3(X, 300, 66), p0 = k.proj(cam, c0), p1 = k.proj(cam, c0.clone().add(n.clone().multiplyScalar(100))), dx = p1[0] - p0[0], dy = p1[1] - p0[1], rpx = RS * Math.hypot(dx, dy) / 100;
+  let D = 900; if (dx > 0.01) D = Math.min(D, (1080 - rpx - 28 - p0[0]) / dx * 100); if (dy < -0.01) D = Math.min(D, (p0[1] - 215 - rpx) / -dy * 100);
+  const sun = c0.clone().add(n.clone().multiplyScalar(D)), LA = Math.max(160, D - RS - 60);
+  [130, 300, 470].forEach((Dd) => { const p = k.R3(X, Dd, 78); const q = p.clone().add(n.clone().multiplyScalar(Dd === 300 ? LA - 40 : LA)); k.comb([q], [p], 0xfbf1b0, { w: 7, header: false }); });   // poster block arrow, pale yellow
+  SCENES._sunPt = sun; SCENES._sunR = [sun.clone(), sun.clone().add(n.clone().multiplyScalar(RS))];   // photographic sun drawn as an image in the overlay (client's reference)
   k.ring([X, H.y, H.z], 640, 1.7, k.PAL.ink, { n: new THREE.Vector3(1, 0, 0), arc: (b - 1.5) * r, rot: -(b - 1.5) * r, tone: 0 });
   k.rod([X, H.y + 560, H.z], [X, H.y + 690, H.z], 1.2, 0x8b9097, { tone: 0 });
 };
